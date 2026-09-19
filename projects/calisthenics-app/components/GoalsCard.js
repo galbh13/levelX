@@ -19,7 +19,10 @@ import { goalProgress } from '../lib/checkupGoals';
 //
 // Every number and line on it comes from lib/checkupGoals so the player screen and
 // the coach's review can never disagree about the score.
-const JADE = '#1FD79A';
+// A cleared milestone stays in the system's own blue — a brighter ice than the
+// open state, never a green. Done reads as charged, not as a foreign success
+// colour pasted onto the interface.
+const DONE = '#5FD8F5';
 
 export default function GoalsCard({
   goals = [],
@@ -34,7 +37,7 @@ export default function GoalsCard({
   style,
 }) {
   const p = goalProgress(goals);
-  const tone = p.complete ? JADE : C.iceGlow;
+  const tone = p.complete ? DONE : C.iceGlow;
 
   // The bar slides to the new fill instead of jumping — the tick is the one moment
   // of reward this screen has, so it gets the one animation.
@@ -130,8 +133,8 @@ const styles = StyleSheet.create({
     marginBottom: 22, overflow: 'hidden',
   },
   cardDone: {
-    borderColor: 'rgba(31,215,154,0.5)',
-    backgroundColor: 'rgba(31,215,154,0.07)',
+    borderColor: 'rgba(95,216,245,0.5)',
+    backgroundColor: 'rgba(95,216,245,0.07)',
   },
   // The card IS the screen (player's GOALS pane): take the height and give the
   // rows room to breathe instead of huddling at the top of an empty page.
@@ -164,22 +167,22 @@ const styles = StyleSheet.create({
     borderColor: C.cardBorder, backgroundColor: 'rgba(5,9,18,0.55)',
     paddingVertical: 13, paddingHorizontal: 14,
   },
-  rowDone: { borderColor: 'rgba(31,215,154,0.35)', backgroundColor: 'rgba(31,215,154,0.06)' },
+  rowDone: { borderColor: 'rgba(95,216,245,0.35)', backgroundColor: 'rgba(95,216,245,0.06)' },
 
   box: {
     width: 30, height: 30, borderRadius: 9,
     borderWidth: 1.5, borderColor: 'rgba(74,158,191,0.5)',
     alignItems: 'center', justifyContent: 'center',
   },
-  boxDone: { borderColor: JADE, backgroundColor: JADE },
+  boxDone: { borderColor: DONE, backgroundColor: DONE },
   boxNum:  { fontFamily: F.heading, fontSize: 13, color: C.iceGlow, opacity: 0.8, letterSpacing: 0.5 },
-  boxTick: { fontFamily: F.heading, fontSize: 17, color: '#04140E', lineHeight: 20 },
+  boxTick: { fontFamily: F.heading, fontSize: 17, color: '#04121A', lineHeight: 20 },
 
   goalText: {
     flex: 1, fontFamily: F.body, fontSize: 16, color: C.text,
     lineHeight: 22, letterSpacing: 0.2,
   },
-  goalTextDone: { color: JADE, opacity: 0.85, textDecorationLine: 'line-through' },
+  goalTextDone: { color: DONE, opacity: 0.85, textDecorationLine: 'line-through' },
 
   empty: {
     fontFamily: F.bodyMed, fontSize: 15, color: C.text, opacity: 0.6,

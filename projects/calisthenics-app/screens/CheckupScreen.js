@@ -1479,7 +1479,7 @@ function PaneTabs({ pane, onChange, score, complete, due }) {
     <View style={styles.paneRow}>
       {TABS.map(t => {
         const active = pane === t.key;
-        const tone = active && t.key === 'goals' && complete ? '#1FD79A' : C.iceGlow;
+        const tone = active && t.key === 'goals' && complete ? '#5FD8F5' : C.iceGlow;
         return (
           <TouchableOpacity
             key={t.key}

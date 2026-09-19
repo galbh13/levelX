@@ -451,41 +451,43 @@ function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, p
           four cards read as four stops on one runway, not four loose boxes. */}
       <View style={[styles.weekRail, big && styles.weekRailBig]} />
 
-      <View style={styles.weekHead}>
+      {/* THE WEEK YOU ARE IN drops its own name. The 01 already says which week
+          this is and the NOW glow already says it is the one you are in, so the
+          header is just the number and the dates — and the goal gets the whole
+          row underneath, at full width, instead of being squeezed beside the
+          number. Past and upcoming cards keep their label: away from the lit
+          card the number alone is not enough to place them. */}
+      <View style={[styles.weekHead, big && styles.weekHeadBig]}>
         <Text style={[styles.weekNum, big && styles.weekNumBig]}>
           {String(weekIndex).padStart(2, '0')}
         </Text>
         <View style={styles.weekHeadText}>
-          <View style={styles.weekLabelRow}>
-            <Text style={[styles.weekLabel, big && styles.weekLabelBig]}>WEEK {weekIndex}</Text>
-            {/* The badge says where this week sits relative to today; the range
-                says which actual days it is. Neither renders without a clock. */}
-            {state === 'current' && (
-              <Text style={[styles.badgeNow, big && styles.badgeNowBig]}>NOW</Text>
-            )}
-            {state === 'past'    && <Text style={styles.badgeDone}>DONE</Text>}
-          </View>
-          {range ? <Text style={[styles.weekRange, big && styles.weekRangeBig]}>{range}</Text> : null}
-          {/* WHICH DAY OF IT, on the card itself. The strip at the top of the
-              screen says the same thing, but it scrolls away — and this is the
-              card the player is actually reading when they ask. */}
-          {big && progress?.state === 'active' && (
-            <Text style={styles.weekDay}>
-              {`DAY ${progress.dayInWeek} OF ${DAYS_PER_WEEK}`}
-              <Text style={styles.weekDayRest}>
-                {progress.daysLeftInWeek === 1
-                  ? '   ·   LAST DAY'
-                  : `   ·   ${progress.daysLeftInWeek} DAYS LEFT`}
-              </Text>
+          {!big && (
+            <View style={styles.weekLabelRow}>
+              <Text style={styles.weekLabel}>WEEK {weekIndex}</Text>
+              {/* The badge says where this week sits relative to today; the range
+                  says which actual days it is. Neither renders without a clock. */}
+              {state === 'past' && <Text style={styles.badgeDone}>DONE</Text>}
+            </View>
+          )}
+          {range ? (
+            <Text style={[styles.weekRange, big && styles.weekRangeBig]}>
+              {range}
+              {/* WHICH DAY OF IT, riding the date line: 1/7 is the whole answer,
+                  and the days-left count was saying it a second time. */}
+              {big && progress?.state === 'active'
+                ? `   ·   ${progress.dayInWeek}/${DAYS_PER_WEEK}`
+                : ''}
             </Text>
-          )}
-          {/* GOAL is the week's headline, so the reader promotes it out of the
-              field list and prints it right under the number. */}
-          {!adminView && !!week.goal && (
-            <Text style={[styles.weekGoal, big && styles.weekGoalBig]}>{week.goal}</Text>
-          )}
+          ) : null}
         </View>
       </View>
+
+      {/* GOAL is the week's headline, so the reader promotes it out of the
+          field list and prints it right under the head. */}
+      {!adminView && !!week.goal && (
+        <Text style={[styles.weekGoal, big && styles.weekGoalBig]}>{week.goal}</Text>
+      )}
 
       {adminView ? (
         <View style={styles.form}>
@@ -649,7 +651,7 @@ const styles = StyleSheet.create({
   weekNumBig:    { fontSize: 58, lineHeight: 62, opacity: 1 },
   weekLabelBig:  { fontSize: 17, color: EMBER, letterSpacing: 3.4 },
   weekRangeBig:  { fontSize: 14, color: EMBER_DIM, letterSpacing: 1.4, marginTop: 3 },
-  weekGoalBig:   { fontSize: 25, lineHeight: 33, marginTop: 8, letterSpacing: 0.4 },
+  weekGoalBig:   { fontSize: 25, lineHeight: 33, marginTop: 14, letterSpacing: 0.4 },
   badgeNowBig:   { fontSize: 12, letterSpacing: 2, paddingHorizontal: 9, paddingVertical: 3 },
   readoutBig:    { marginTop: 22, gap: 18 },
   fieldLabelBig: { fontSize: 13, letterSpacing: 2.6 },
@@ -700,6 +702,9 @@ const styles = StyleSheet.create({
   },
 
   weekHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  // On the lit card the number sits UP beside the dates rather than centred
+  // against a header that no longer has a second line to balance it.
+  weekHeadBig: { alignItems: 'flex-start' },
   // The big number is the card's anchor — it is how the player finds "which week
   // am I on" while scrolling, so it outweighs everything else in the header.
   weekNum: {
@@ -714,7 +719,7 @@ const styles = StyleSheet.create({
   },
   weekGoal: {
     fontFamily: F.heading, fontSize: 19, color: '#FFFFFF', letterSpacing: 0.8,
-    marginTop: 4, lineHeight: 25,
+    marginTop: 10, lineHeight: 25,
   },
 
   // ── Reader ──
