@@ -1391,7 +1391,8 @@ export default function CheckupScreen() {
 //   · check-up day → ice TODAY   · grace day → red LATE
 //   · otherwise → muted countdown
 function ScheduleBar({ checkupDay, sent, reviewed }) {
-  const sched = checkupSchedule(checkupDay);
+  const now = new Date();
+  const sched = checkupSchedule(checkupDay, now);
   if (!sched) {
     return (
       <View style={[styles.schedBlock, styles.schedRow]}>
@@ -1408,10 +1409,15 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
 
   // WHICH occurrence of that weekday the line is about. Once the coach has replied
   // this cycle is done, so it points at the NEXT one; otherwise at the current cycle.
-  const now = new Date();
   const stampDate = (reviewed || sched.status === 'upcoming')
     ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToNext)
     : checkupCycleStart(checkupDay);
+
+  // Name the day the line is about: a bare weekday reads as trivia, "NEXT
+  // CHECK-UP / SATURDAY 26/9/2026" reads as a deadline.
+  const caption = (!reviewed && sched.status === 'today') ? 'CHECK-UP TODAY'
+    : (!reviewed && sched.status === 'grace') ? 'CHECK-UP DUE'
+    : 'NEXT CHECK-UP';
 
   let tone = C.textMuted, chip = null;
   if (reviewed) {
@@ -1438,15 +1444,24 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
   // this reads e.g. Sunday → Saturday for a Saturday check-up (see
   // milestoneWindow). It gets its own line: a day name, a date range and a state
   // chip on one row is more than a phone width holds.
-  const win = milestoneWindow(checkupDay);
+  //
+  // Once the coach has REPLIED the cycle is closed and the milestones they just
+  // set belong to the week starting tomorrow, so on the check-up day itself the
+  // window jumps forward (Sunday → NEXT Saturday) instead of showing the week
+  // that ended today.
+  const win = milestoneWindow(checkupDay, now, { next: reviewed });
 
   return (
     <View style={styles.schedBlock}>
       <View style={styles.schedRow}>
         <View style={[styles.schedTick, { backgroundColor: tone, shadowColor: tone }]} />
-        <Text style={styles.schedLabel}>{sched.dayName.toUpperCase()}</Text>
-        {!!stampDate && <Text style={styles.schedDate}>{formatDayStamp(stampDate)}</Text>}
-        <View style={styles.schedSpacer} />
+        <View style={styles.schedStack}>
+          <Text style={styles.schedCaption}>{caption}</Text>
+          <Text style={styles.schedLabel}>
+            {sched.dayName.toUpperCase()}
+            {!!stampDate && <Text style={styles.schedDate}>{`  ${formatDayStamp(stampDate)}`}</Text>}
+          </Text>
+        </View>
         <Text style={[styles.schedChip, { color: tone, borderColor: tone }]}>{chip}</Text>
       </View>
       {!!win && (
@@ -1587,6 +1602,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.9, shadowRadius: 6,
   },
   schedSpacer: { flex: 1 },
+  schedStack: { flex: 1, gap: 3 },
+  schedCaption: {
+    fontFamily: F.heading, fontSize: 11, color: C.iceGlow,
+    opacity: 0.75, letterSpacing: 2.2,
+  },
   schedLabel: { fontFamily: F.heading, fontSize: 20, color: C.text, letterSpacing: 3 },
   schedLabelMuted: { color: C.textMuted },
   schedDate: { fontFamily: F.heading, fontSize: 17, color: C.iceGlow, opacity: 0.7, letterSpacing: 1.5 },

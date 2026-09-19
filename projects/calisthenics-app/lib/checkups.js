@@ -56,9 +56,16 @@ export function checkupCycleStart(checkupDay, now = new Date()) {
 //   start = six days before that, i.e. the day after the previous check-up day
 //
 // Returns { start, end } as local dates, or null when no day is pinned.
-export function milestoneWindow(checkupDay, now = new Date()) {
+// `next` looks one occurrence FURTHER OUT: the week that hasn't started yet.
+// That is what the coach's fresh milestones cover. They are written on the
+// check-up day, replying to the check-up that closes that day's week — the work
+// they set belongs to the week beginning tomorrow, so on the check-up day itself
+// the screen must say Sunday → next Saturday, not the Sunday → today that just
+// ended. Every other day of the week the two agree.
+export function milestoneWindow(checkupDay, now = new Date(), { next = false } = {}) {
   if (checkupDay == null) return null;
-  const ahead = ((checkupDay - now.getDay()) % 7 + 7) % 7;   // 0 = today is the day
+  let ahead = ((checkupDay - now.getDay()) % 7 + 7) % 7;   // 0 = today is the day
+  if (next && ahead === 0) ahead = 7;                      // today's week is done
   const end   = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
   const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
   return { start, end };

@@ -48,7 +48,8 @@ import { israelToday } from '../lib/israelDate';
 // is still a plan.
 const EMBER      = '#FF8A3D';   // the plan's accent — rails, week numbers, titles
 const EMBER_EDGE = '#5c3312';   // card borders — ember dimmed, not a bright rim
-const EMBER_DIM  = '#a06534';   // field labels inside a card
+const EMBER_DIM  = '#a06534';   // the quiet ember — rules, secondary marks
+const EMBER_LABEL = '#F0A868';  // field labels — ember you can actually read on navy
 const PANEL      = '#0a0f1a';   // card ground, a touch warmer than the app's #070d1a
 const MUTED      = '#4a6a8a';   // the house muted text
 
@@ -456,7 +457,11 @@ function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, p
           header is just the number and the dates — and the goal gets the whole
           row underneath, at full width, instead of being squeezed beside the
           number. Past and upcoming cards keep their label: away from the lit
-          card the number alone is not enough to place them. */}
+          card the number alone is not enough to place them.
+          On the lit card the head STACKS: the 01 sits on its own line and the
+          dates run underneath it. Side by side, a 58pt number and a 14pt date
+          line have nothing to align to and the date reads as an afterthought
+          pinned to the number's shoulder. */}
       <View style={[styles.weekHead, big && styles.weekHeadBig]}>
         <Text style={[styles.weekNum, big && styles.weekNumBig]}>
           {String(weekIndex).padStart(2, '0')}
@@ -649,30 +654,16 @@ const styles = StyleSheet.create({
   },
   weekRailBig:   { width: 6 },
   weekNumBig:    { fontSize: 58, lineHeight: 62, opacity: 1 },
-  weekLabelBig:  { fontSize: 17, color: EMBER, letterSpacing: 3.4 },
-  weekRangeBig:  { fontSize: 14, color: EMBER_DIM, letterSpacing: 1.4, marginTop: 3 },
+  weekRangeBig:  { fontSize: 17, color: EMBER, letterSpacing: 1.8, marginTop: 2 },
   weekGoalBig:   { fontSize: 25, lineHeight: 33, marginTop: 14, letterSpacing: 0.4 },
-  badgeNowBig:   { fontSize: 12, letterSpacing: 2, paddingHorizontal: 9, paddingVertical: 3 },
   readoutBig:    { marginTop: 22, gap: 18 },
-  fieldLabelBig: { fontSize: 13, letterSpacing: 2.6 },
-  fieldValueBig: { fontSize: 17, lineHeight: 27 },
-
-  // Which day of the seven — on the card, not only in the strip up top.
-  weekDay: {
-    fontFamily: F.heading, fontSize: 13, color: EMBER,
-    letterSpacing: 2, marginTop: 8,
-  },
-  weekDayRest: { color: EMBER_DIM, letterSpacing: 1.6 },
+  fieldLabelBig: { fontSize: 14, letterSpacing: 2.6 },
+  fieldValueBig: { fontSize: 19, lineHeight: 31 },
 
   weekLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   weekRange: {
     fontFamily: F.bodyMed, fontSize: 12, color: MUTED,
     letterSpacing: 1.2, marginTop: 2,
-  },
-  badgeNow: {
-    fontFamily: F.heading, fontSize: 10, color: '#0a0f1a', letterSpacing: 1.6,
-    backgroundColor: EMBER, borderRadius: 4,
-    paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden',
   },
   badgeDone: {
     fontFamily: F.heading, fontSize: 10, color: MUTED, letterSpacing: 1.6,
@@ -702,9 +693,9 @@ const styles = StyleSheet.create({
   },
 
   weekHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  // On the lit card the number sits UP beside the dates rather than centred
-  // against a header that no longer has a second line to balance it.
-  weekHeadBig: { alignItems: 'flex-start' },
+  // On the lit card the head is a column, not a row: number, then dates under
+  // it. See the note at the header's JSX.
+  weekHeadBig: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   // The big number is the card's anchor — it is how the player finds "which week
   // am I on" while scrolling, so it outweighs everything else in the header.
   weekNum: {
@@ -725,12 +716,16 @@ const styles = StyleSheet.create({
   // ── Reader ──
   readout: { marginTop: 16, gap: 14 },
   field: { gap: 6 },
+  // The labels index the card; the values are the thing the player came to
+  // read. Both were pitched too quiet against the navy — the label brown, the
+  // body a thin grey-white — so both step up: the label to a legible ember,
+  // the body to plain white at reading size with generous leading.
   fieldLabel: {
-    fontFamily: F.heading, fontSize: 12, color: EMBER_DIM, letterSpacing: 2.4,
+    fontFamily: F.heading, fontSize: 13, color: EMBER_LABEL, letterSpacing: 2.4,
   },
   fieldValue: {
-    fontFamily: F.bodyMed, fontSize: 15, lineHeight: 23,
-    color: C.text, letterSpacing: 0.2,
+    fontFamily: F.bodyMed, fontSize: 17, lineHeight: 27,
+    color: '#FFFFFF', letterSpacing: 0.1,
   },
   weekPending: {
     fontFamily: F.bodyMed, fontSize: 13, color: MUTED,
