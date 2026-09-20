@@ -1427,7 +1427,7 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
   if (reviewed) {
     // Feedback is in — nothing owed, so count down to the next check-up.
     tone = C.iceGlow;
-    chip = `${daysToNext} DAY${daysToNext === 1 ? '' : 'S'}`;
+    chip = `${daysToNext} DAY${daysToNext === 1 ? '' : 'S'} LEFT`;
   } else if (sent) {
     tone = C.iceGlow;
     chip = 'SENT';
@@ -1441,7 +1441,7 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
     chip = '+1 DAY';
   } else {
     // Countdown to the next check-up day.
-    chip = `${sched.daysUntil} DAY${sched.daysUntil === 1 ? '' : 'S'}`;
+    chip = `${sched.daysUntil} DAY${sched.daysUntil === 1 ? '' : 'S'} LEFT`;
   }
 
   // THE WEEK the milestones actually run over, and how far into it the player is
@@ -1654,10 +1654,13 @@ const styles = StyleSheet.create({
   },
   schedLabel: { fontFamily: F.heading, fontSize: 20, color: C.text, letterSpacing: 3 },
   schedLabelMuted: { color: C.textMuted },
-  schedDate: { fontFamily: F.heading, fontSize: 17, color: C.iceGlow, opacity: 0.7, letterSpacing: 1.5 },
+  schedDate: { fontFamily: F.heading, fontSize: 15, color: C.iceGlow, opacity: 0.7, letterSpacing: 1.2 },
   schedChip: {
-    fontFamily: F.heading, fontSize: 15, letterSpacing: 2,
-    borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5,
+    // "6 DAYS LEFT" is the longest state this pill ever holds, so it runs a
+    // little tighter than the day line beside it — on a 360px screen the two
+    // have to share the row.
+    fontFamily: F.heading, fontSize: 13, letterSpacing: 1.4,
+    borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5,
   },
   center: { paddingVertical: 80, alignItems: 'center', justifyContent: 'center' },
 

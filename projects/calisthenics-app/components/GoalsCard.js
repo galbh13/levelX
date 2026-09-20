@@ -29,8 +29,10 @@ export default function GoalsCard({
   onToggle,
   readOnly = false,
   // Stretch to fill the space given (the player's GOALS pane, where the milestones
-  // is the whole screen). Off everywhere it shares a page — the coach's review,
-  // where it is one card among several.
+  // is the whole screen) — and drop the card chrome with it. A border drawn around
+  // the only thing on the page frames nothing; the milestones just ARE the screen.
+  // Off everywhere it shares a page — the coach's review, where it is one card
+  // among several and the box is what separates it from its neighbours.
   fill = false,
   title = "THIS WEEK'S MILESTONES",
   emptyText = 'Your coach sets your milestones for the week when they reply to your check-up. They show up right here.',
@@ -55,14 +57,14 @@ export default function GoalsCard({
   return (
     <View style={[
       styles.card,
-      p.complete && styles.cardDone,
+      !fill && p.complete && styles.cardDone,
       fill && styles.cardFill,
       fill && goals.length === 0 && styles.cardFillEmpty,
       style,
     ]}>
-      {/* The rail down the left edge — cyan while there's work left, jade once
-          the whole week is cleared. */}
-      <View style={[styles.rail, { backgroundColor: tone, shadowColor: tone }]} />
+      {/* The rail down the left edge — it belongs to the box, so it goes when the
+          box does. Cyan while there's work left, the done blue once cleared. */}
+      {!fill && <View style={[styles.rail, { backgroundColor: tone, shadowColor: tone }]} />}
 
       <View style={styles.head}>
         <Text style={[styles.title, { color: tone }]}>{title}</Text>
@@ -138,7 +140,11 @@ const styles = StyleSheet.create({
   },
   // The card IS the screen (player's GOALS pane): take the height and give the
   // rows room to breathe instead of huddling at the top of an empty page.
-  cardFill: { flex: 1, marginBottom: 0, paddingVertical: 22 },
+  cardFill: {
+    flex: 1, marginBottom: 0,
+    borderWidth: 0, backgroundColor: 'transparent',
+    paddingVertical: 4, paddingLeft: 0, paddingRight: 0,
+  },
   cardFillEmpty: { justifyContent: 'flex-start' },
   rail: {
     position: 'absolute', left: 0, top: 0, bottom: 0, width: 4,
