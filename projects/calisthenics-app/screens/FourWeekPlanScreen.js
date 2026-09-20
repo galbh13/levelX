@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Pressable,
 } from 'react-native';
 import { F } from '../constants/fonts';
 import { C } from '../constants/colors';
@@ -66,6 +66,12 @@ export default function FourWeekPlanScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
+  // ONE WEEK OPEN AT A TIME (player view). Four cards unfolded at once is four
+  // walls of text and no shape; folded down to their numbers, the plan reads as
+  // a runway with one stop lit. `null` means "no choice made yet" — the screen
+  // opens on the week the player is actually in, and only a tap moves it.
+  const [openOverride, setOpenOverride] = useState(null);
+
   // Today, once per mount. Read from a state initializer rather than at every
   // render: a screen left open across midnight should not have its week silently
   // change under a player who is mid-scroll — they get the new day on the next
@@ -75,6 +81,12 @@ export default function FourWeekPlanScreen({ navigation, route }) {
   // WHERE THEY ARE. One derived object, read by the header strip, by every week
   // card, and by the coach's START block.
   const progress = useMemo(() => planProgress(startedOn, today), [startedOn, today]);
+
+  // Before the plan has a start date there is no current week, so week 1 is the
+  // one that opens — the first thing anybody reads is the first week. A plan
+  // that has run out opens on week 4, the last thing that happened.
+  const openWeek =
+    openOverride ?? progress.currentWeek ?? (progress.state === 'done' ? 4 : 1);
 
   useEffect(() => {
     let alive = true;
@@ -192,18 +204,19 @@ export default function FourWeekPlanScreen({ navigation, route }) {
                     onSaved={onWeekSaved}
                     state={weekState(progress, week.week_index)}
                     dates={weekDates(startedOn, week.week_index)}
-                    progress={progress}
+                    open={week.week_index === openWeek}
+                    onOpen={setOpenOverride}
                   />
                 ))
               )}
 
-              {/* The end of the runway. Only shown once there is a plan to reach
-                  the end OF — it is a full stop, not a placeholder. */}
-              {(adminView || written) && (
+              {/* The end of the runway — for the COACH only. The player doesn't
+                  need a footnote telling them what happens after a plan they
+                  haven't finished; the strip up top already says where they are.
+                  Only shown once there is a plan to reach the end OF. */}
+              {adminView && written && (
                 <Text style={styles.tail}>
-                  {adminView
-                    ? 'After week 4 the weekly check-up cycle takes over.'
-                    : 'After week 4 the weekly check-up takes over. You won’t need the map by then.'}
+                  After week 4 the weekly check-up cycle takes over.
                 </Text>
               )}
             </ScrollView>
@@ -248,15 +261,30 @@ function ProgressStrip({ progress }) {
   return (
     <View style={styles.strip}>
       <Text style={styles.stripLead}>YOU ARE IN WEEK {currentWeek}</Text>
-      <View style={styles.stripRow}>
-        <Text style={styles.stripSub}>DAY {dayInWeek} OF {DAYS_PER_WEEK}</Text>
-        <Text style={styles.stripDot}>·</Text>
+      {/* THREE FACTS, EACH WITH ITS NAME UNDER IT. Folding the weeks down to
+          single rows freed the top of the screen, so the thing the player opens
+          this node to find out gets the room: a readable number, and a small
+          caption saying what the number counts. The old one-line run of
+          "DAY 2 OF 7 · 6 DAYS LEFT · DAY 2 OF 28" made the reader parse three
+          unlabelled numbers in a row. */}
+      <View style={styles.stats}>
+        <View style={styles.stat}>
+          <Text style={styles.statValue}>{dayInWeek}<Text style={styles.statOf}>/{DAYS_PER_WEEK}</Text></Text>
+          <Text style={styles.statLabel}>DAY OF WEEK</Text>
+        </View>
+        <View style={styles.statRule} />
         {/* Counted inclusive of today — see daysLeftInWeek in lib/fourWeekPlan. */}
-        <Text style={styles.stripSub}>
-          {daysLeftInWeek === 1 ? 'LAST DAY OF THIS WEEK' : `${daysLeftInWeek} DAYS LEFT`}
-        </Text>
-        <Text style={styles.stripDot}>·</Text>
-        <Text style={styles.stripSub}>DAY {day} OF 28</Text>
+        <View style={styles.stat}>
+          <Text style={styles.statValue}>{daysLeftInWeek}</Text>
+          <Text style={styles.statLabel}>
+            {daysLeftInWeek === 1 ? 'LAST DAY' : 'DAYS LEFT'}
+          </Text>
+        </View>
+        <View style={styles.statRule} />
+        <View style={styles.stat}>
+          <Text style={styles.statValue}>{day}<Text style={styles.statOf}>/28</Text></Text>
+          <Text style={styles.statLabel}>DAY OF PLAN</Text>
+        </View>
       </View>
       {/* Four segments, one per week, filling across the one you're in. A week
           the player has finished stays full: the bar is the runway behind and
@@ -381,7 +409,7 @@ function StartBlock({ startedOn, progress, today, playerId, onChange }) {
 // `state` is where this week stands against today ('past' | 'current' |
 // 'upcoming' | 'none'); `dates` is the calendar range it covers. Both come from
 // the shared clock — the card does no date arithmetic of its own.
-function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, progress }) {
+function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, open = true, onOpen }) {
   const weekIndex = week.week_index;
   // THE WEEK YOU ARE IN IS READ, the other three are referred to. So on the
   // player's side the current card is physically bigger — number, title, body
@@ -390,7 +418,9 @@ function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, p
   // read it; one big one means the screen opens on the answer.
   // Not in the editor: the coach is writing all four and a form that changes
   // size depending on the date is a worse form.
-  const big = !adminView && state === 'current';
+  // The open week IS the big card — the player is reading exactly one week, so
+  // that week gets the reading size whether or not it is the week they're in.
+  const big = !adminView && open;
 
   // The coach's draft — seeded from the saved row, and re-seeded whenever that
   // row changes underneath it (a save, or the initial load landing).
@@ -435,6 +465,38 @@ function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, p
   const empty = isWeekEmpty(week);
   const range = dates?.from ? `${formatDay(dates.from)} – ${formatDay(dates.to)}` : null;
 
+  // ── A FOLDED WEEK ──
+  // Number and topic on one line, and nothing else. This is the whole reason
+  // the accordion exists: three folded weeks take the space one unfolded one
+  // used to, so the number can be loud and the row can breathe. Tapping it
+  // opens it — and closes whichever week was open.
+  if (!adminView && !open) {
+    return (
+      <Pressable
+        onPress={() => onOpen?.(weekIndex)}
+        accessibilityRole="button"
+        accessibilityLabel={`Week ${weekIndex}${week.goal ? `: ${week.goal}` : ''}`}
+        style={({ pressed }) => [
+          styles.week, styles.weekRow,
+          state === 'current'  && styles.weekCurrent,
+          state === 'past'     && styles.weekPast,
+          state === 'upcoming' && styles.weekUpcoming,
+          pressed && styles.weekRowPressed,
+        ]}
+      >
+        <View style={styles.weekRail} />
+        <Text style={styles.rowNum}>{String(weekIndex).padStart(2, '0')}</Text>
+        <Text
+          style={[styles.rowTopic, empty && styles.rowTopicEmpty]}
+          numberOfLines={1}
+        >
+          {empty ? 'Not written yet' : week.goal || `Week ${weekIndex}`}
+        </Text>
+        <Text style={styles.rowOpen}>›</Text>
+      </Pressable>
+    );
+  }
+
   return (
     <View style={[
       styles.week,
@@ -475,15 +537,11 @@ function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, p
               {state === 'past' && <Text style={styles.badgeDone}>DONE</Text>}
             </View>
           )}
+          {/* Dates only. Which day of the week it is belongs to the strip at the
+              top of the screen, and printing it twice on one screen just makes
+              the reader check whether the two agree. */}
           {range ? (
-            <Text style={[styles.weekRange, big && styles.weekRangeBig]}>
-              {range}
-              {/* WHICH DAY OF IT, riding the date line: 1/7 is the whole answer,
-                  and the days-left count was saying it a second time. */}
-              {big && progress?.state === 'active'
-                ? `   ·   ${progress.dayInWeek}/${DAYS_PER_WEEK}`
-                : ''}
-            </Text>
+            <Text style={[styles.weekRange, big && styles.weekRangeBig]}>{range}</Text>
           ) : null}
         </View>
       </View>
@@ -584,37 +642,53 @@ const styles = StyleSheet.create({
   strip: {
     backgroundColor: PANEL,
     borderWidth: 1.5, borderColor: EMBER_EDGE, borderRadius: 12,
-    paddingVertical: 14, paddingHorizontal: 16, gap: 8,
+    paddingVertical: 18, paddingHorizontal: 18, gap: 14,
     shadowColor: EMBER, shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.22, shadowRadius: 14,
   },
   stripDone: { borderColor: '#25344a', shadowOpacity: 0 },
   stripLead: {
-    fontFamily: F.heading, fontSize: 21, color: EMBER, letterSpacing: 2,
+    fontFamily: F.heading, fontSize: 26, color: EMBER, letterSpacing: 2,
     textShadowColor: 'rgba(255,138,61,0.35)',
     textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
   stripLeadDone: { color: '#8fb3cc', textShadowColor: 'transparent' },
-  // Wraps rather than truncates: on a narrow phone the three facts stack, and
-  // all three matter (which day of the week, what's left, where in the 28).
-  stripRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  // Three equal cells divided by hairlines. Equal widths, not wrapped text:
+  // the three facts are the same KIND of fact, so they read as a set.
+  stats: { flexDirection: 'row', alignItems: 'stretch' },
+  stat: { flex: 1, alignItems: 'center', gap: 3 },
+  statRule: { width: 1, backgroundColor: '#25344a', marginVertical: 2 },
+  statValue: {
+    fontFamily: F.heading, fontSize: 27, lineHeight: 31, color: '#FFFFFF',
+    letterSpacing: 0.5,
+  },
+  // The denominator is context, not the number — it rides at the value's size
+  // minus a step, in ember, so the eye lands on the numerator first.
+  statOf: { fontSize: 17, color: EMBER_DIM, letterSpacing: 0 },
+  statLabel: {
+    fontFamily: F.heading, fontSize: 10, color: EMBER_LABEL, letterSpacing: 1.8,
+    textAlign: 'center',
+  },
+
+  // Still used by the pending / done strips, which are a lead over one line.
   stripSub: {
     fontFamily: F.heading, fontSize: 12, color: EMBER_DIM, letterSpacing: 2,
   },
-  stripDot: { fontFamily: F.heading, fontSize: 12, color: '#3d4a5c' },
 
   // Four segments, one per week — the runway seen from above.
-  bar: { flexDirection: 'row', gap: 4, marginTop: 4 },
+  bar: { flexDirection: 'row', gap: 4, marginTop: 2 },
   barSeg: {
-    flex: 1, height: 5, borderRadius: 3,
+    flex: 1, height: 7, borderRadius: 4,
     backgroundColor: '#1b2333', overflow: 'hidden',
   },
   barSegDone: { backgroundColor: EMBER_EDGE },
   barSegNow:  { backgroundColor: '#20293a' },
+  // The glow used to spill a few pixels past the fill's edge, which made a
+  // 2-of-7 week look like a third of a week. Tight halo, honest width.
   barFill: {
-    height: '100%', borderRadius: 3, backgroundColor: EMBER,
+    height: '100%', borderRadius: 4, backgroundColor: EMBER,
     shadowColor: EMBER, shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9, shadowRadius: 6,
+    shadowOpacity: 0.7, shadowRadius: 3,
   },
 
   // ── The clock: the coach's control ──
@@ -690,6 +764,31 @@ const styles = StyleSheet.create({
     backgroundColor: EMBER,
     shadowColor: EMBER, shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.8, shadowRadius: 8,
+  },
+
+  // ── The folded row ──
+  // Same card, same rail, one line tall. The number carries it, so it is the
+  // full ember at the size the open card's used to be — a folded week should be
+  // readable at a glance from across the scroll, not a footnote.
+  weekRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 16,
+    paddingVertical: 18, paddingRight: 18, paddingLeft: 20,
+  },
+  weekRowPressed: { opacity: 0.6 },
+  rowNum: {
+    fontFamily: F.heading, fontSize: 34, lineHeight: 38, color: EMBER,
+    letterSpacing: 1,
+    textShadowColor: 'rgba(255,138,61,0.35)',
+    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
+  },
+  rowTopic: {
+    flex: 1,
+    fontFamily: F.heading, fontSize: 16, color: '#FFFFFF',
+    letterSpacing: 0.5, lineHeight: 22,
+  },
+  rowTopicEmpty: { color: MUTED, fontFamily: F.bodyMed, fontStyle: 'italic' },
+  rowOpen: {
+    fontFamily: F.heading, fontSize: 26, lineHeight: 28, color: EMBER_LABEL,
   },
 
   weekHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },

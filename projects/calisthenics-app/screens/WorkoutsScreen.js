@@ -549,21 +549,62 @@ export default function WorkoutsScreen({ navigation, route }) {
     });
   }
 
-  // Drop all per-date overrides for a date → it falls back to the weekly skeleton.
+  // Undo a date's EDITS → it goes back to the weekly skeleton. Training that was
+  // actually done survives: a session already ticked off on this date stays on it,
+  // still marked complete, even if it was added on top of the skeleton.
   function resetDayToPlan(dateStr) {
-    // Optimistically show the weekday skeleton the date will fall back to.
     const day = weekDays.find(d => d.dateStr === dateStr) ?? selectedDay;
     const dow = day.date.getDay();
-    const nextIds = templateRows.filter(t => t.day_of_week === dow).map(t => t.workout_id);
+    const templateIds = templateRows.filter(t => t.day_of_week === dow).map(t => t.workout_id);
+    const doneIds = getDayWorkouts(day).filter(w => w.completed).map(w => w.id);
+    // Optimistically show the skeleton plus anything completed it doesn't cover.
+    const nextIds = [...templateIds, ...doneIds.filter(id => !templateIds.includes(id))];
     setEditVisible(false);
     return runDayEdit(dateStr, nextIds, async () => {
       const tid = await resolveTargetId();
-      const { error } = await supabase
+
+      // Nothing done yet → drop every override row; no rows = a template day.
+      if (doneIds.length === 0) {
+        const { error } = await supabase
+          .from('workout_override_workouts')
+          .delete()
+          .eq('student_id', tid)
+          .eq('specific_date', dateStr);
+        if (error) throw new Error(error.message);
+        return;
+      }
+
+      // Otherwise the date must STAY materialized — completions live on its rows,
+      // so deleting them would erase the log. Rebuild it instead: keep the
+      // completed rows, drop the rest, re-add whatever the skeleton is missing.
+      const { data: onDate, error: readErr } = await supabase
         .from('workout_override_workouts')
-        .delete()
+        .select('id, workout_id, completed')
         .eq('student_id', tid)
         .eq('specific_date', dateStr);
-      if (error) throw new Error(error.message);
+      if (readErr) throw new Error(readErr.message);
+
+      const rows = onDate ?? [];
+      const keep = rows.filter(r => r.completed);
+      const dropIds = rows.filter(r => !r.completed).map(r => r.id);
+      if (dropIds.length) {
+        const { error } = await supabase
+          .from('workout_override_workouts')
+          .delete()
+          .in('id', dropIds);
+        if (error) throw new Error(error.message);
+      }
+
+      const have = new Set(keep.map(r => r.workout_id));
+      const missing = templateIds.filter(id => !have.has(id));
+      if (missing.length) {
+        const { error } = await supabase
+          .from('workout_override_workouts')
+          .insert(missing.map(id => ({
+            student_id: tid, coach_id: tid, specific_date: dateStr, workout_id: id,
+          })));
+        if (error) throw new Error(error.message);
+      }
     });
   }
 
