@@ -1471,7 +1471,9 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
       {!!prog && (
         <View style={styles.winBlock}>
           <View style={styles.winRow}>
-            <Text style={styles.winLabel}>MILESTONE WEEK</Text>
+            {/* No label: the dates sit under the day line with the week's bar
+                right below them, and nothing else on this block is a date range —
+                naming it only cost the row its left edge. */}
             <Text style={styles.winDates}>
               {/* No year here — the day line above carries it, and this row also
                   has to hold the day counter on a 360px screen. */}
@@ -1618,9 +1620,6 @@ const styles = StyleSheet.create({
   // it, because it is the span, not the deadline.
   winBlock: { marginTop: 10, paddingLeft: 15 },
   winRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  winLabel: {
-    fontFamily: F.heading, fontSize: 12, color: C.textMuted, letterSpacing: 2,
-  },
   winDates: {
     flex: 1, fontFamily: F.heading, fontSize: 15, color: C.iceGlow,
     opacity: 0.85, letterSpacing: 1.2,
