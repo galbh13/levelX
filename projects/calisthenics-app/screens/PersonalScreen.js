@@ -10,6 +10,8 @@ import { supabase } from '../lib/supabase';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import { useTourTarget } from '../lib/tourTargets';
+import { fetchPlanStart, planProgress } from '../lib/fourWeekPlan';
+import { israelToday } from '../lib/israelDate';
 import { useTour } from '../context/TourContext';
 import { TUTORIAL_ENABLED } from '../constants/flags';
 import { uploadAvatar } from '../lib/profile';
@@ -142,6 +144,14 @@ export default function PersonalScreen({ navigation, route }) {
 
   const [errorMsg, setErrorMsg] = useState('');
 
+  // WHETHER THE RUNWAY IS STILL RUNNING. The node used to be lit ember all the
+  // time, which made a plan that ended three weeks ago look like a plan the
+  // player is on. The clock is the only thing that decides: past day 28 (or
+  // before the coach has started it) there IS no active plan, and the node says
+  // so and goes cold until the coach starts another one.
+  const [planStartedOn, setPlanStartedOn] = useState(null);
+  const [today] = useState(israelToday);
+
   const load = useCallback(async () => {
     try {
       let id = viewedId;
@@ -150,14 +160,26 @@ export default function PersonalScreen({ navigation, route }) {
         if (!user) { setLoading(false); return; }
         id = user.id;
       }
-      const { data: p } = await supabase
-        .from('profiles').select('full_name, avatar_url').eq('id', id).maybeSingle();
+      const [{ data: p }, planStart] = await Promise.all([
+        supabase.from('profiles').select('full_name, avatar_url').eq('id', id).maybeSingle(),
+        fetchPlanStart(id),
+      ]);
       setMe({ id, fullName: p?.full_name ?? null, avatarUrl: p?.avatar_url ?? null });
+      setPlanStartedOn(planStart);
     } catch (e) {
       console.error('[PersonalScreen] load:', e);
     }
     setLoading(false);
   }, [viewedId]);
+
+  // Re-read on every focus (the loader runs on focus), so a coach who starts a
+  // new plan while the player is in the app doesn't leave the node stale.
+  const plan = planProgress(planStartedOn, today);
+  const planLive = plan.state === 'active' || plan.state === 'pending';
+  // The node carries NO counter. Which day of the 28 it is belongs on the plan's
+  // own screen, where it has a strip to itself — repeated on the profile it just
+  // clutters a list whose whole job is to be four clean doors. Lit or cold is
+  // the only thing this row needs to say.
 
   // Coming back to the tab always lands on the ROOT list. Leaving the tab from
   // inside THE SYSTEM and returning to it later would otherwise drop the player
@@ -259,17 +281,33 @@ export default function PersonalScreen({ navigation, route }) {
                     {/* 4-WEEK PLAN (ember) — the special node. The coach's
                         onboarding runway; the admin copy of this screen is also
                         where the coach WRITES it, which is why the node carries
-                        the viewed player's id straight through. */}
+                        the viewed player's id straight through.
+
+                        LIT ONLY WHILE A PLAN IS RUNNING. On day 29 the runway
+                        has been flown: the node loses its ember and goes cold,
+                        and it stays that way until the coach decides this
+                        player needs another four weeks and starts one.
+                        It still OPENS — the four weeks they just finished are
+                        worth going back and reading, and a node you can't press
+                        would take that away to say something the grey already
+                        says. */}
                     <Pressable
-                      style={({ pressed }) => [styles.panel, styles.panelPlan, pressed && styles.panelPressed]}
+                      style={({ pressed }) => [
+                        styles.panel,
+                        planLive ? styles.panelPlan : styles.panelPlanIdle,
+                        pressed && styles.panelPressed,
+                      ]}
                       onPress={() => navigation.navigate('FourWeekPlan', adminView ? { studentId: me?.id } : undefined)}
                     >
                       <View style={styles.panelHeader}>
-                        <View style={[styles.panelHeaderBar, styles.panelHeaderBarPlan]} />
-                        <Text style={[styles.panelHeaderText, styles.panelHeaderTextPlan, styles.panelHeaderFill]} numberOfLines={1}>
-                          4-WEEK PLAN
+                        <View style={[styles.panelHeaderBar, planLive ? styles.panelHeaderBarPlan : styles.panelHeaderBarIdle]} />
+                        <Text
+                          style={[styles.panelHeaderText, planLive ? styles.panelHeaderTextPlan : styles.panelHeaderTextIdle, styles.panelHeaderFill]}
+                          numberOfLines={1}
+                        >
+                          GAME PLAN
                         </Text>
-                        <Text style={[styles.panelArrow, styles.panelArrowPlan]}>›</Text>
+                        <Text style={[styles.panelArrow, planLive ? styles.panelArrowPlan : styles.panelArrowIdle]}>›</Text>
                       </View>
                     </Pressable>
 
@@ -465,6 +503,16 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
   panelArrowPlan: { color: EMBER },
+
+  // ── 4-WEEK PLAN, COLD ──
+  // Same box, no fire. A finished (or un-started) plan is a door to an archive,
+  // not the thing to do next, so it sits at the weight of a node you'd read
+  // rather than one that's calling you.
+  panelPlanIdle:          { borderColor: '#25344a', shadowOpacity: 0 },
+  panelHeaderBarIdle:     { backgroundColor: '#3d4a5c', shadowOpacity: 0 },
+  panelHeaderTextIdle:    { color: '#7f93a8', textShadowColor: 'transparent' },
+  panelArrowIdle:         { color: '#4a6a8a' },
+
   // ── THE SYSTEM — the purple panel ──
   // Purple instead of the house blue: it opens a different layer of the product,
   // not another screen of this one. It was the LOCKED node until 2026-09-18 (soft

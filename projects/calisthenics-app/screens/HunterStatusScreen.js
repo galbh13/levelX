@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, Image, StyleSheet, ScrollView, Pressable, TouchableOpacity, TextInput,
-  ActivityIndicator, KeyboardAvoidingView, Platform,
+  ActivityIndicator, KeyboardAvoidingView, Platform, Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { F } from '../constants/fonts';
@@ -13,12 +13,12 @@ import VideoPlayer from '../components/VideoPlayer';
 import {
   fetchHunterProfile, uploadAvatar, uploadSignatureVideo, removeSignatureVideo,
   fetchPlayerNotes, savePlayerNotes, MAX_NOTE_CHARS,
+  fetchPlayerStats, savePlayerStats, fetchStatHistory, STAT_BOUNDS,
 } from '../lib/profile';
 
 // Player Card accent — a bright, near-white icy blue. Really icy, so the card
 // reads as the identity anchor.
 const ACCENT = '#CDF3FF';
-const GOLD   = '#FFD700';
 
 // Signature-clip frame — the padded, glowing matte the video sits inside.
 const SIG_FRAME_PAD = 10;
@@ -31,10 +31,6 @@ function initialsOf(name) {
   if (parts.length === 0) return '?';
   return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
-
-// Prestige count → roman numeral (counts are small; a lookup covers it).
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-const roman = (n) => ROMAN[n] ?? String(n);
 
 // Largest {w,h} of a given aspect ratio that fits inside a box — so the signature
 // clip is sized to ITS real shape (no letterbox bars, no giant dark box).
@@ -75,10 +71,77 @@ function NoteField({ label, hint, value, editing, onChangeText }) {
   );
 }
 
+// Roman numeral → number, for the fallback below.
+const ROMAN_VALUE = { I: 1, V: 5, X: 10 };
+function romanValue(word) {
+  let total = 0;
+  for (let i = 0; i < word.length; i++) {
+    const v = ROMAN_VALUE[word[i]];
+    if (!v) return null;
+    total += v < (ROMAN_VALUE[word[i + 1]] ?? 0) ? -v : v;
+  }
+  return total || null;
+}
+
+// What the player calls their class: a NUMBER. They are never shown the class's
+// real name ("Handstand III") — as far as the app tells them there is one ladder
+// and they are on step N of it. `order_index` is 0-based; if it's missing, fall
+// back to the numeral at the end of the name.
+function classNumber({ classOrder, className }) {
+  if (Number.isFinite(classOrder)) return classOrder + 1;
+  const tail = (className ?? '').trim().split(/s+/).pop()?.toUpperCase() ?? '';
+  return /^[IVX]+$/.test(tail) ? romanValue(tail) : (Number(tail) || null);
+}
+
+// A history row's day: "12 SEP 2026".
+function historyDate(iso) {
+  return new Date(iso)
+    .toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
+    .toUpperCase();
+}
+
+// One field inside the STATS panel — a number with its unit. Reads as
+// "178 CM" until the panel is in edit mode, where it becomes a numeric input
+// (the unit sits inside the box as a suffix, so the player only types digits).
+function StatField({ label, unit, value, editing, onChangeText, bounds, onHistory }) {
+  return (
+    <View style={styles.statCell}>
+      <Text style={styles.noteLabel}>{label}</Text>
+      {editing ? (
+        <View style={styles.statInputWrap}>
+          <TextInput
+            style={styles.statInput}
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={`${bounds.min}–${bounds.max}`}
+            placeholderTextColor="#2a4a6a"
+            keyboardType="decimal-pad"
+            maxLength={5}
+          />
+          <Text style={styles.statUnit}>{unit}</Text>
+        </View>
+      ) : (
+        <>
+          <Text style={[styles.statValue, !value && styles.noteEmpty]}>
+            {value ? `${value} ${unit}` : '—'}
+          </Text>
+          {onHistory && (
+            <TouchableOpacity style={styles.historyLink} onPress={onHistory} hitSlop={8}>
+              <Text style={styles.historyLinkText}>HISTORY ›</Text>
+            </TouchableOpacity>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
 // ─── Player Card — a player's profile ───────────────────────────────────────
 // A two-page swipeable card (SAME interaction as ExerciseDetailScreen's info⇄video
 // pager, NOT a modal): a horizontal paging ScrollView with page dots up top.
-//   • PAGE 0 — IDENTITY: portrait, name, LVL · class · prestige gems (all DERIVED).
+//   • PAGE 0 — IDENTITY: portrait, name, an ACHIEVEMENTS node (class · LVL, both
+//     DERIVED and read-only), a STATS node (height · weight, player-written) and
+//     the PLAYER & GOALS node.
 //   • PAGE 1 — SIGNATURE MOVE: the player's best clip (swipe left to reach it).
 // Viewing your OWN card (userId === signed-in user) unlocks edit affordances —
 // tap the portrait to change it, and the SIGNATURE page holds the ＋ ADD /
@@ -117,6 +180,32 @@ export default function HunterStatusScreen({ navigation, route }) {
   const [editingNotes, setEditingNotes] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
 
+  // STATS — height + weight, the only numbers on the card the player types in
+  // themselves (ACHIEVEMENTS above them is derived and read-only). Fetched
+  // separately for the same schema-drift reason as the notes.
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
+  const [statsSaved, setStatsSaved] = useState({ heightCm: '', weightKg: '' });
+  const [editingStats, setEditingStats] = useState(false);
+  const [savingStats, setSavingStats] = useState(false);
+
+  // HISTORY sheet — every height/weight this player has ever had, read on demand
+  // (nothing loads it until the button is pressed). `metric` doubles as the
+  // sheet's visibility.
+  const [history, setHistory] = useState(null); // { metric, unit, label, rows, loading, error }
+
+  const openHistory = useCallback(async (metric, unit, label) => {
+    setHistory({ metric, unit, label, rows: [], loading: true, error: '' });
+    try {
+      const rows = await fetchStatHistory(userId ?? meId, metric);
+      setHistory(h => (h && h.metric === metric ? { ...h, rows, loading: false } : h));
+    } catch (e) {
+      setHistory(h => (h && h.metric === metric
+        ? { ...h, loading: false, error: e.message ?? 'Could not load the history.' }
+        : h));
+    }
+  }, [userId, meId]);
+
   // The signature page's stage — the box left over once the action buttons have
   // taken their room. MEASURED, not guessed: the old code subtracted a hardcoded
   // `reserve` from the page height, which on a tall phone left the clip short and
@@ -134,12 +223,19 @@ export default function HunterStatusScreen({ navigation, route }) {
       const { data: { user } } = await supabase.auth.getUser();
       setMeId(user?.id ?? null);
       const id = userId ?? user?.id;
-      const [profile, notes] = await Promise.all([
+      const [profile, notes, stats] = await Promise.all([
         fetchHunterProfile(id),
         fetchPlayerNotes(id),
+        fetchPlayerStats(id),
       ]);
       setData(profile);
       setNotesSaved(notes);
+      setStatsSaved(stats);
+      // Same guard as the notes: never clobber numbers being typed right now.
+      setEditingStats(e => {
+        if (!e) { setHeightCm(stats.heightCm); setWeightKg(stats.weightKg); }
+        return e;
+      });
       // Never clobber a draft the player is in the middle of typing.
       setEditingNotes(e => {
         if (!e) { setBio(notes.bio); setEndGoal(notes.endGoal); }
@@ -231,7 +327,28 @@ export default function HunterStatusScreen({ navigation, route }) {
     setEditingNotes(false);
   }
 
-  const stars = data?.stars ?? 0;
+  async function saveStats() {
+    if (!meId) return;
+    setSavingStats(true);
+    setErrorMsg('');
+    try {
+      const next = await savePlayerStats(meId, { heightCm, weightKg });
+      setStatsSaved(next);
+      setHeightCm(next.heightCm);
+      setWeightKg(next.weightKg);
+      setEditingStats(false);
+    } catch (e) {
+      setErrorMsg(e.message ?? 'Could not save.');
+    }
+    setSavingStats(false);
+  }
+
+  function cancelStats() {
+    setHeightCm(statsSaved.heightCm);
+    setWeightKg(statsSaved.weightKg);
+    setErrorMsg('');
+    setEditingStats(false);
+  }
 
   // ── Page 0 — identity ──
   const identityPage = size && data && (
@@ -265,25 +382,79 @@ export default function HunterStatusScreen({ navigation, route }) {
 
       <Text style={styles.name} numberOfLines={2}>{data.fullName?.toUpperCase() ?? '—'}</Text>
 
-      {/* Prestige = classes overcome, shown as a gold gem medallion with the count
-          as a roman numeral (echoes the Home class crest). */}
-      {stars > 0 && (
-        <View style={styles.prestigeCrest}>
-          <View style={styles.prestigeGemWrap}>
-            <View style={styles.prestigeGem} />
-            <View style={styles.prestigeGemInner} />
-            <Text style={styles.prestigeGemNum}>{roman(stars)}</Text>
+      {/* ACHIEVEMENTS — what the player has EARNED: their class and their level.
+          Derived exactly the way HomeScreen and the leaderboard derive them, so
+          there is nothing to edit here. (The prestige medallion used to sit above
+          this; dropped 2026-09-20 — class + LVL already say where the player
+          stands, and the gem read as a second, competing badge.) */}
+      <View style={styles.notes}>
+        <View style={styles.notesHeader}>
+          <View style={styles.notesBar} />
+          <Text style={styles.notesTitle} numberOfLines={1}>ACHIEVEMENTS</Text>
+        </View>
+        <View style={styles.notesDivider} />
+
+        {/* One line, one type — CLASS and LEVEL are the same kind of fact and
+            read as a single rank, so neither gets a label or a size of its own. */}
+        <View style={styles.achieveRow}>
+          <Text style={styles.achieveText}>CLASS {classNumber(data) ?? '—'}</Text>
+          <Text style={styles.achieveText}>LEVEL {data.lvl}</Text>
+        </View>
+      </View>
+
+      {/* STATS — the player's body numbers, height first. Player-written (the
+          one editable node besides PLAYER & GOALS); both optional, and a blank
+          field clears it. */}
+      {(isSelf || statsSaved.heightCm || statsSaved.weightKg) && (
+        <View style={styles.notes}>
+          <View style={styles.notesHeader}>
+            <View style={styles.notesBar} />
+            <Text style={styles.notesTitle} numberOfLines={1}>STATS</Text>
+            {isSelf && !editingStats && (
+              <PillButton
+                label={statsSaved.heightCm || statsSaved.weightKg ? 'EDIT' : '＋ ADD'}
+                tone="ice"
+                size="sm"
+                onPress={() => setEditingStats(true)}
+              />
+            )}
           </View>
-          <Text style={styles.prestigeKicker}>PRESTIGE</Text>
+          <View style={styles.notesDivider} />
+
+          <View style={styles.statRow}>
+            <StatField
+              label="HEIGHT" unit="CM"
+              value={editingStats ? heightCm : statsSaved.heightCm}
+              editing={editingStats}
+              onChangeText={setHeightCm}
+              bounds={STAT_BOUNDS.heightCm}
+              onHistory={() => openHistory('height_cm', 'CM', 'HEIGHT')}
+            />
+            <StatField
+              label="WEIGHT" unit="KG"
+              value={editingStats ? weightKg : statsSaved.weightKg}
+              editing={editingStats}
+              onChangeText={setWeightKg}
+              bounds={STAT_BOUNDS.weightKg}
+              onHistory={() => openHistory('weight_kg', 'KG', 'WEIGHT')}
+            />
+          </View>
+
+          {editingStats && (
+            <View style={styles.notesActions}>
+              <PillButton
+                label={savingStats ? 'SAVING…' : 'SAVE'}
+                tone="jade"
+                onPress={saveStats}
+                loading={savingStats}
+              />
+              {!savingStats && (
+                <PillButton label="CANCEL" tone="muted" size="sm" onPress={cancelStats} />
+              )}
+            </View>
+          )}
         </View>
       )}
-
-      <View style={styles.chipRow}>
-        {data.className ? (
-          <View style={styles.chip}><Text style={styles.chipText}>{data.className.toUpperCase()}</Text></View>
-        ) : null}
-        <View style={styles.chip}><Text style={styles.chipText}>LVL {data.lvl}</Text></View>
-      </View>
 
       {/* PLAYER & GOALS — the player's own words, sitting on the card itself and
           directly above the signature move. Read-only when this is somebody
@@ -296,6 +467,7 @@ export default function HunterStatusScreen({ navigation, route }) {
             {isSelf && !editingNotes && (
               <PillButton
                 label={notesSaved.bio || notesSaved.endGoal ? 'EDIT' : '＋ WRITE'}
+                tone="ice"
                 size="sm"
                 onPress={() => setEditingNotes(true)}
               />
@@ -471,6 +643,46 @@ export default function HunterStatusScreen({ navigation, route }) {
             </ScrollView>
           ) : null}
         </KeyboardAvoidingView>
+
+        {/* HISTORY sheet — one metric's whole track, newest first. Append-only
+            on the server, so this is a record and not a form. */}
+        <Modal
+          visible={!!history}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setHistory(null)}
+        >
+          <View style={styles.historyOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setHistory(null)} />
+            <View style={styles.historySheet}>
+              <View style={styles.notesHeader}>
+                <View style={styles.notesBar} />
+                <Text style={styles.notesTitle} numberOfLines={1}>{history?.label} HISTORY</Text>
+                <PillButton label="CLOSE" tone="ice" size="sm" onPress={() => setHistory(null)} />
+              </View>
+              <View style={styles.notesDivider} />
+
+              {history?.loading ? (
+                <ActivityIndicator color={ACCENT} />
+              ) : history?.error ? (
+                <Text style={styles.error}>{history.error}</Text>
+              ) : !history?.rows.length ? (
+                <Text style={styles.muted}>
+                  Nothing logged yet — every change you save from here on is kept.
+                </Text>
+              ) : (
+                <ScrollView style={styles.historyList} showsVerticalScrollIndicator={false}>
+                  {history.rows.map((r, i) => (
+                    <View key={r.id} style={[styles.historyRow, i === 0 && styles.historyRowLatest]}>
+                      <Text style={styles.historyValue} numberOfLines={1}>{r.value} {history.unit}</Text>
+                      <Text style={styles.historyWhen} numberOfLines={1}>{historyDate(r.recordedAt)}</Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        </Modal>
       </View>
     </ScreenFrame>
   );
@@ -535,36 +747,6 @@ const styles = StyleSheet.create({
     textAlign: 'center', marginTop: 20,
     textShadowColor: 'rgba(255,255,255,0.65)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 18,
   },
-  // Prestige medallion — a gold gem (rotated square) holding the count as a roman
-  // numeral, with a "PRESTIGE" kicker beneath. Same gem language as the Home crest.
-  prestigeCrest: { alignItems: 'center', marginTop: 16 },
-  prestigeGemWrap: { width: 62, height: 62, alignItems: 'center', justifyContent: 'center' },
-  prestigeGem: {
-    position: 'absolute', width: 46, height: 46, borderRadius: 10,
-    borderWidth: 2.5, borderColor: GOLD, backgroundColor: 'rgba(255,215,0,0.06)',
-    transform: [{ rotate: '45deg' }],
-    shadowColor: GOLD, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.85, shadowRadius: 18, elevation: 6,
-  },
-  prestigeGemInner: {
-    position: 'absolute', width: 32, height: 32, borderRadius: 8,
-    borderWidth: 1.5, borderColor: GOLD, opacity: 0.4, transform: [{ rotate: '45deg' }],
-  },
-  prestigeGemNum: {
-    fontFamily: F.displayHeavy, fontSize: 22, color: GOLD, letterSpacing: 1,
-    textShadowColor: 'rgba(255,215,0,0.9)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
-  },
-  prestigeKicker: {
-    fontFamily: F.displayHeavy, fontSize: 13, color: GOLD, letterSpacing: 5, marginTop: 8,
-    paddingLeft: 5, opacity: 0.95,
-    textShadowColor: 'rgba(255,215,0,0.6)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8,
-  },
-  chipRow: { flexDirection: 'row', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' },
-  chip: {
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(205,243,255,0.45)',
-    backgroundColor: 'rgba(205,243,255,0.08)', paddingHorizontal: 16, paddingVertical: 8,
-  },
-  chipText: { fontFamily: F.heading, fontSize: 14, color: ACCENT, letterSpacing: 1.5 },
-
   // ── PLAYER & GOALS panel (identity page) ──
   // The app's standard panel language (accent bar · glow title · hairline
   // divider), painted in the card's ice rather than the house blue so it reads
@@ -599,6 +781,53 @@ const styles = StyleSheet.create({
     backgroundColor: C.lockedBg, paddingHorizontal: 12, paddingVertical: 10,
   },
   noteCounter: { fontFamily: F.bodyMed, fontSize: 11, color: '#2a4a6a', letterSpacing: 1, alignSelf: 'flex-end' },
+
+  // ── ACHIEVEMENTS / STATS cells ──
+  // Two cells side by side in one panel; they wrap on a narrow phone rather
+  // than squeezing a value onto two lines.
+  statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  statCell: { flexGrow: 1, flexBasis: 120, gap: 8 },
+  statValue: { fontFamily: F.heading, fontSize: 18, color: ACCENT, letterSpacing: 1.5 },
+  statInputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statInput: {
+    flex: 1, fontFamily: F.heading, fontSize: 18, color: C.text, letterSpacing: 1.5,
+    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(205,243,255,0.45)',
+    backgroundColor: C.lockedBg, paddingHorizontal: 12, paddingVertical: 9,
+  },
+  statUnit: { fontFamily: F.heading, fontSize: 13, color: '#5a7a9a', letterSpacing: 2 },
+  achieveRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 10 },
+  achieveText: { fontFamily: F.heading, fontSize: 18, color: ACCENT, letterSpacing: 1.5 },
+  historyLink: { alignSelf: 'flex-start', marginTop: 2 },
+  historyLinkText: { fontFamily: F.heading, fontSize: 14, color: '#7fa8c8', letterSpacing: 2 },
+
+  // ── HISTORY sheet ──
+  historyOverlay: {
+    flex: 1, backgroundColor: 'rgba(2,5,12,0.84)',
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20,
+  },
+  historySheet: {
+    width: '100%', maxWidth: 460, maxHeight: '76%',
+    backgroundColor: '#070d1a',
+    borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(205,243,255,0.30)',
+    paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18,
+    shadowColor: ACCENT, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.22, shadowRadius: 18,
+  },
+  historyList: { alignSelf: 'stretch' },
+  // A row is two facts of equal weight — the number and the day it was true — so
+  // they're the same size and the same type. There is a whole sheet of room here;
+  // nothing in this list should have to be squinted at.
+  historyRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+    paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: 'rgba(205,243,255,0.14)',
+  },
+  // The newest measurement is the one on the card right now — say so quietly.
+  historyRowLatest: { borderBottomColor: 'rgba(205,243,255,0.30)' },
+  historyValue: { fontFamily: F.heading, fontSize: 24, color: ACCENT, letterSpacing: 1.5 },
+  // Shrinks before the number does on a narrow phone; neither ever wraps.
+  historyWhen: {
+    fontFamily: F.heading, fontSize: 24, color: '#7fa8c8', letterSpacing: 1.5,
+    flexShrink: 1, textAlign: 'right',
+  },
 
   // Swipe teaser at the bottom of the identity page.
   swipeTeaser: {

@@ -132,11 +132,13 @@ export default function FourWeekPlanScreen({ navigation, route }) {
     <ScreenFrame fill ready={!loading}>
       <View style={styles.card}>
         <ScreenHeader
-          title="4-WEEK PLAN"
+          title="GAME PLAN"
           subtitle={adminView ? (playerName || undefined) : undefined}
           onBack={() => navigation.goBack()}
           titleStyle={styles.headerTitle}
           subtitleStyle={styles.headerSubtitle}
+          backTone="ember"
+          dividerStyle={styles.headerDivider}
         />
 
         <KeyboardAvoidingView
@@ -257,33 +259,26 @@ function ProgressStrip({ progress }) {
     );
   }
 
-  const { currentWeek, dayInWeek, daysLeftInWeek, day } = progress;
+  // DAYS LEFT is gone from the strip: it was seven minus the cell next to it,
+  // and two of the three numbers saying the same thing made the reader do
+  // arithmetic to notice they agreed.
+  const { currentWeek, dayInWeek, day } = progress;
   return (
     <View style={styles.strip}>
       <Text style={styles.stripLead}>YOU ARE IN WEEK {currentWeek}</Text>
-      {/* THREE FACTS, EACH WITH ITS NAME UNDER IT. Folding the weeks down to
-          single rows freed the top of the screen, so the thing the player opens
-          this node to find out gets the room: a readable number, and a small
-          caption saying what the number counts. The old one-line run of
-          "DAY 2 OF 7 · 6 DAYS LEFT · DAY 2 OF 28" made the reader parse three
-          unlabelled numbers in a row. */}
+      {/* TWO NUMBERS, NO CAPTIONS. The denominators do the explaining — under a
+          line that already says YOU ARE IN WEEK 1, /7 can only be the week and
+          /28 can only be the plan. The captions were a second row of text to
+          hold a fact the number had already handed over, and the node is the
+          first thing on the screen: every line it doesn't need is a line the
+          weeks under it get back. */}
       <View style={styles.stats}>
         <View style={styles.stat}>
           <Text style={styles.statValue}>{dayInWeek}<Text style={styles.statOf}>/{DAYS_PER_WEEK}</Text></Text>
-          <Text style={styles.statLabel}>DAY OF WEEK</Text>
-        </View>
-        <View style={styles.statRule} />
-        {/* Counted inclusive of today — see daysLeftInWeek in lib/fourWeekPlan. */}
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>{daysLeftInWeek}</Text>
-          <Text style={styles.statLabel}>
-            {daysLeftInWeek === 1 ? 'LAST DAY' : 'DAYS LEFT'}
-          </Text>
         </View>
         <View style={styles.statRule} />
         <View style={styles.stat}>
           <Text style={styles.statValue}>{day}<Text style={styles.statOf}>/28</Text></Text>
-          <Text style={styles.statLabel}>DAY OF PLAN</Text>
         </View>
       </View>
       {/* Four segments, one per week, filling across the one you're in. A week
@@ -360,12 +355,16 @@ function StartBlock({ startedOn, progress, today, playerId, onChange }) {
   } else if (progress.state === 'pending') {
     status = `Starts ${formatDay(startedOn)} — ${progress.startsIn === 1 ? 'tomorrow' : `in ${progress.startsIn} days`}.`;
   } else if (progress.state === 'done') {
-    status = `Ran from ${formatDay(startedOn)}. Finished ${progress.endedDaysAgo === 1 ? 'yesterday' : `${progress.endedDaysAgo} days ago`}.`;
+    status = `Ran from ${formatDay(startedOn)}. Finished ${progress.endedDaysAgo === 1 ? 'yesterday' : `${progress.endedDaysAgo} days ago`}. No plan is running — the player's PROFILE node is cold until you start another.`;
   } else {
     status = `Started ${formatDay(startedOn)} — now on week ${progress.currentWeek}, day ${progress.dayInWeek} of ${DAYS_PER_WEEK}.`;
   }
 
   const started = progress.state !== 'unset';
+  // A finished plan is not RE-started, it is replaced: the coach rewrites the
+  // four weeks and puts a fresh 28 days under them. Same write either way, but
+  // the button should say the thing the coach is deciding.
+  const done = progress.state === 'done';
 
   return (
     <View style={styles.startBlock}>
@@ -374,12 +373,12 @@ function StartBlock({ startedOn, progress, today, playerId, onChange }) {
 
       <View style={styles.startRow}>
         <PillButton
-          label={busy === 'today' ? '…' : started ? 'RE-START TODAY' : 'START TODAY'}
+          label={busy === 'today' ? '…' : done ? 'NEW PLAN TODAY' : started ? 'RE-START TODAY' : 'START TODAY'}
           onPress={() => start('today')}
           tone="gold" size="sm" loading={busy === 'today'} disabled={!!busy}
         />
         <PillButton
-          label={busy === 'tomorrow' ? '…' : started ? 'RE-START TOMORROW' : 'START TOMORROW'}
+          label={busy === 'tomorrow' ? '…' : done ? 'NEW PLAN TOMORROW' : started ? 'RE-START TOMORROW' : 'START TOMORROW'}
           onPress={() => start('tomorrow')}
           tone="gold" size="sm" loading={busy === 'tomorrow'} disabled={!!busy}
         />
@@ -507,8 +506,12 @@ function WeekCard({ week, adminView, playerId, onSaved, state = 'none', dates, o
       // four near-identical boxes. Past weeks recede rather than disappear —
       // a player who is behind needs to be able to go back and read week 2.
       state === 'current'  && styles.weekCurrent,
-      state === 'past'     && styles.weekPast,
-      state === 'upcoming' && styles.weekUpcoming,
+      // Past and upcoming weeks recede only while they are FOLDED. The open
+      // card is the one the player is reading — dimming it to 62% because the
+      // week happens to be behind them (and after day 28 every week is) makes
+      // the one thing on screen the hardest thing to read.
+      !big && state === 'past'     && styles.weekPast,
+      !big && state === 'upcoming' && styles.weekUpcoming,
     ]}>
       {/* The week's spine — a full-height ember rail down the left edge, so the
           four cards read as four stops on one runway, not four loose boxes. */}
@@ -629,6 +632,7 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(255,138,61,0.45)',
   },
   headerSubtitle: { color: EMBER_DIM },
+  headerDivider:  { backgroundColor: EMBER },
 
   brief: {
     fontFamily: F.bodyMed, fontSize: 14, lineHeight: 21,
@@ -642,7 +646,7 @@ const styles = StyleSheet.create({
   strip: {
     backgroundColor: PANEL,
     borderWidth: 1.5, borderColor: EMBER_EDGE, borderRadius: 12,
-    paddingVertical: 18, paddingHorizontal: 18, gap: 14,
+    paddingVertical: 13, paddingHorizontal: 18, gap: 10,
     shadowColor: EMBER, shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.22, shadowRadius: 14,
   },
@@ -655,9 +659,9 @@ const styles = StyleSheet.create({
   stripLeadDone: { color: '#8fb3cc', textShadowColor: 'transparent' },
   // Three equal cells divided by hairlines. Equal widths, not wrapped text:
   // the three facts are the same KIND of fact, so they read as a set.
-  stats: { flexDirection: 'row', alignItems: 'stretch' },
-  stat: { flex: 1, alignItems: 'center', gap: 3 },
-  statRule: { width: 1, backgroundColor: '#25344a', marginVertical: 2 },
+  stats: { flexDirection: 'row', alignItems: 'center' },
+  stat: { flex: 1, alignItems: 'center' },
+  statRule: { width: 1, height: 22, backgroundColor: '#25344a' },
   statValue: {
     fontFamily: F.heading, fontSize: 27, lineHeight: 31, color: '#FFFFFF',
     letterSpacing: 0.5,
@@ -665,11 +669,6 @@ const styles = StyleSheet.create({
   // The denominator is context, not the number — it rides at the value's size
   // minus a step, in ember, so the eye lands on the numerator first.
   statOf: { fontSize: 17, color: EMBER_DIM, letterSpacing: 0 },
-  statLabel: {
-    fontFamily: F.heading, fontSize: 10, color: EMBER_LABEL, letterSpacing: 1.8,
-    textAlign: 'center',
-  },
-
   // Still used by the pending / done strips, which are a lead over one line.
   stripSub: {
     fontFamily: F.heading, fontSize: 12, color: EMBER_DIM, letterSpacing: 2,
