@@ -18,7 +18,7 @@ import VideoPlayer from '../components/VideoPlayer';
 import {
   CHECKUP_BUCKET, MAX_VIDEO_BYTES, purgeExpiredCheckups,
   purgePreviousCheckups, deleteCheckupVideo,
-  checkupSchedule, checkupCycleStart, milestoneWindow, resolvePlayerTemplate, splitTemplateParts,
+  checkupSchedule, checkupCycleStart, milestoneProgress, resolvePlayerTemplate, splitTemplateParts,
   discardDraftCheckup, bindVideosToExercises, repairVideoLinks, normalizePrompt,
   EXERCISE_NOTE_BASE, splitCheckupAnswers, buildExerciseCards, fetchLatestFeedback,
 } from '../lib/checkups';
@@ -55,6 +55,10 @@ function formatShortDay(d) {
 }
 // Status-row accent: red = late (the grace day, nothing sent).
 const LATE_RED   = '#E11D48';
+// The one-day EXTENSION accent — a sibling of the system blue, not an alarm.
+// A day's slip on either side (the coach replies late, the player sends late) is
+// a normal week, so it must not wear the same red as a missed one.
+const EXTEND_BLUE = '#AEB4FF';
 
 // ─── Player's weekly check-up ───────────────────────────────────────────────────
 // The check-up is now an ADMIN-AUTHORED template the player FILLS IN, not a
@@ -1431,25 +1435,25 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
     tone = C.iceGlow;
     chip = 'TODAY';
   } else if (sched.status === 'grace') {
-    // Past the day itself and still nothing sent — say it plainly.
-    tone = LATE_RED;
-    chip = 'LATE';
+    // The day AFTER, nothing sent: this is the extension, not a failure. The
+    // milestones and the deadline are unchanged — there is simply one more day.
+    tone = EXTEND_BLUE;
+    chip = '+1 DAY';
   } else {
     // Countdown to the next check-up day.
     chip = `${sched.daysUntil} DAY${sched.daysUntil === 1 ? '' : 'S'}`;
   }
 
-  // THE WINDOW the milestones actually run over — the days the player has to
-  // reach them. The check-up day is a training day and the week ends ON it, so
-  // this reads e.g. Sunday → Saturday for a Saturday check-up (see
-  // milestoneWindow). It gets its own line: a day name, a date range and a state
-  // chip on one row is more than a phone width holds.
-  //
-  // Once the coach has REPLIED the cycle is closed and the milestones they just
-  // set belong to the week starting tomorrow, so on the check-up day itself the
-  // window jumps forward (Sunday → NEXT Saturday) instead of showing the week
-  // that ended today.
-  const win = milestoneWindow(checkupDay, now, { next: reviewed });
+  // THE WEEK the milestones actually run over, and how far into it the player is
+  // (see milestoneProgress). Its own block under the day line: a day name, a date
+  // range, a countdown chip and a bar is more than one phone row holds.
+  //   · the week ends ON the check-up day, which is a training day, so a Saturday
+  //     check-up reads Sunday → Saturday
+  //   · once the coach has REPLIED the cycle is closed and the milestones they
+  //     just set belong to the week starting tomorrow, so the window jumps forward
+  //   · a check-up still open on the grace day EXTENDS this week by one day rather
+  //     than moving the schedule — same milestones, one more day, DAY 8 / 8
+  const prog = milestoneProgress(checkupDay, now, { reviewed });
 
   return (
     <View style={styles.schedBlock}>
@@ -1464,14 +1468,41 @@ function ScheduleBar({ checkupDay, sent, reviewed }) {
         </View>
         <Text style={[styles.schedChip, { color: tone, borderColor: tone }]}>{chip}</Text>
       </View>
-      {!!win && (
-        <View style={styles.winRow}>
-          <Text style={styles.winLabel}>MILESTONE WEEK</Text>
-          <Text style={styles.winDates}>
-            {formatShortDay(win.start)}
-            <Text style={styles.winArrow}>{'  →  '}</Text>
-            {formatDayStamp(win.end)}
-          </Text>
+      {!!prog && (
+        <View style={styles.winBlock}>
+          <View style={styles.winRow}>
+            <Text style={styles.winLabel}>MILESTONE WEEK</Text>
+            <Text style={styles.winDates}>
+              {/* No year here — the day line above carries it, and this row also
+                  has to hold the day counter on a 360px screen. */}
+              {formatShortDay(prog.start)}
+              <Text style={styles.winArrow}>{'  →  '}</Text>
+              {formatShortDay(prog.end)}
+            </Text>
+            <Text numberOfLines={1} style={[styles.winDay, prog.extended && { color: EXTEND_BLUE }]}>
+              {prog.pending ? 'STARTS TOMORROW' : `DAY ${prog.dayIndex}/${prog.totalDays}`}
+            </Text>
+          </View>
+          {/* One pip per day of the week, filled up to today. The week is a
+              countdown the player can feel — half a bar is Wednesday, a full bar
+              is the check-up. The extra pip of an extended week is tinted, so
+              "you got a day" is visible without a word of explanation. */}
+          <View style={styles.winTrack}>
+            {Array.from({ length: prog.totalDays }).map((_, i) => {
+              const on  = i < prog.dayIndex;
+              const ext = prog.extended && i === prog.totalDays - 1;
+              return (
+                <View
+                  key={i}
+                  style={[
+                    styles.winPip,
+                    on && styles.winPipOn,
+                    ext && (on ? styles.winPipExtOn : styles.winPipExt),
+                  ]}
+                />
+              );
+            })}
+          </View>
         </View>
       )}
     </View>
@@ -1585,10 +1616,8 @@ const styles = StyleSheet.create({
   schedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   // The days the milestones actually run over — quieter than the day line above
   // it, because it is the span, not the deadline.
-  winRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginTop: 10, paddingLeft: 15,
-  },
+  winBlock: { marginTop: 10, paddingLeft: 15 },
+  winRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   winLabel: {
     fontFamily: F.heading, fontSize: 12, color: C.textMuted, letterSpacing: 2,
   },
@@ -1597,6 +1626,22 @@ const styles = StyleSheet.create({
     opacity: 0.85, letterSpacing: 1.2,
   },
   winArrow: { color: C.textMuted, letterSpacing: 0 },
+  winDay: {
+    fontFamily: F.heading, fontSize: 13, color: C.iceGlow,
+    opacity: 0.9, letterSpacing: 1.6,
+  },
+  winTrack: { flexDirection: 'row', gap: 4, marginTop: 8 },
+  winPip: {
+    flex: 1, height: 5, borderRadius: 3,
+    backgroundColor: 'rgba(42,74,106,0.55)',
+  },
+  winPipOn: {
+    backgroundColor: C.iceGlow,
+    shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8, shadowRadius: 5,
+  },
+  winPipExt:   { backgroundColor: 'rgba(174,180,255,0.28)' },
+  winPipExtOn: { backgroundColor: EXTEND_BLUE, shadowColor: EXTEND_BLUE },
   schedTick: {
     width: 3, height: 22, borderRadius: 2,
     shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.9, shadowRadius: 6,

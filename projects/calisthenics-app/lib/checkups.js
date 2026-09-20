@@ -71,6 +71,49 @@ export function milestoneWindow(checkupDay, now = new Date(), { next = false } =
   return { start, end };
 }
 
+// The milestone week is SEVEN days long, and one day longer when it is extended
+// (see milestoneProgress).
+export const MILESTONE_DAYS = 7;
+
+const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// Whole days between two local midnights. Rounded, because a DST week has a 23-
+// or 25-hour day in it and a bare division would land on 6.96.
+const daysApart = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 86400000);
+
+// WHERE THE PLAYER STANDS INSIDE THE WEEK — the window above plus the day they
+// are on, so the screen can show progress through the week and not just its dates.
+//
+// THE ONE-DAY EXTENSION. Life gets in the way on both sides: the coach replies a
+// day late, or the player sends a day late. Rather than sliding the whole schedule
+// (which would move the check-up day and compound every week), the week simply
+// gets ONE extra day: on the grace day with the check-up still open, the milestones
+// stay the SAME milestones and the week reads DAY 8 / 8. The next week starts the
+// moment the check-up closes, on the usual day, so the rhythm never drifts.
+//
+//   dayIndex  1..totalDays, or 0 when the week hasn't started yet (the coach has
+//             replied on the check-up day itself — the new week begins tomorrow)
+//   pct       0..1, what the week's bar fills to
+export function milestoneProgress(checkupDay, now = new Date(), { reviewed = false } = {}) {
+  if (checkupDay == null) return null;
+  // Still waiting on this cycle to close on the grace day → the week that ended
+  // yesterday is the one still running, with a day added to it.
+  const extended = !reviewed && checkupSchedule(checkupDay, now)?.status === 'grace';
+  const anchorDay = extended
+    ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)   // the check-up day itself
+    : now;
+  const win = milestoneWindow(checkupDay, anchorDay, { next: reviewed && !extended });
+  const totalDays = MILESTONE_DAYS + (extended ? 1 : 0);
+  const dayIndex = Math.max(0, Math.min(totalDays, daysApart(win.start, now) + 1));
+  return {
+    start: win.start,
+    // An extended week ENDS today, not on its original check-up day.
+    end: extended ? dayStart(now) : win.end,
+    totalDays, dayIndex, extended,
+    pct: dayIndex / totalDays,
+    pending: dayIndex === 0,
+  };
+}
+
 // Is this week's check-up STILL OWED right now, and how badly? Drives the CHECKUP
 // tab dot (and the screen's status row) — it flips off the moment the player
 // submits for the current cycle.
