@@ -16,7 +16,7 @@ import PillButton from '../components/PillButton';
 import SystemConfirm from '../components/SystemConfirm';
 import VideoPlayer from '../components/VideoPlayer';
 import {
-  CHECKUP_BUCKET, MAX_VIDEO_BYTES, purgeExpiredCheckups,
+  MAX_VIDEO_BYTES, purgeExpiredCheckups,
   purgePreviousCheckups, deleteCheckupVideo,
   checkupSchedule, checkupCycleStart, milestoneProgress, resolvePlayerTemplate, splitTemplateParts,
   discardDraftCheckup, bindVideosToExercises, repairVideoLinks, normalizePrompt,
@@ -30,7 +30,7 @@ import GoalsCard from '../components/GoalsCard';
 import { useCheckupNotify } from '../context/CheckupNotifyContext';
 import { loadCheckupDraft, saveCheckupDraft, clearCheckupDraft, remapDraftKeys } from '../lib/checkupDraft';
 import { markFeedbackSeen } from '../lib/checkupSeen';
-import { uploadAssetToBucket, videoMeta } from '../lib/storageUpload';
+import { uploadVideoToCloudinary, playableVideoUrl } from '../lib/cloudinaryVideo';
 
 const NOTE_MAX = 600;
 
@@ -442,13 +442,13 @@ export default function CheckupScreen() {
       if (!user) throw new Error('Not signed in.');
 
       const draft = await ensureDraft();
-      const { ext, contentType } = videoMeta(asset.uri);
-      const path = `${user.id}/${draft.id}/${item.id}-${Date.now()}.${ext}`;
 
-      // Streams the clip straight off the device — the plain fetch→blob→upload
-      // path dies on the APK; see lib/storageUpload.js for why.
-      const publicUrl = await uploadAssetToBucket(CHECKUP_BUCKET, path, asset, {
-        contentType, upsert: true,
+      // Straight to Cloudinary, which transcodes to H.264. A phone films HEVC,
+      // which the player's own phone plays fine but a desktop browser paints
+      // BLACK (audio and scrubber work, picture doesn't) — so the coach could
+      // hear the clip and not see it. See lib/cloudinaryVideo.js. The clip is
+      // streamed off the device, never read into JS memory.
+      const { url: publicUrl, publicId } = await uploadVideoToCloudinary(asset, {
         maxBytes: MAX_VIDEO_BYTES, sizeLabel: 'clip',
         onProgress: f => setUploadPct(Math.round(f * 100)),
       });
@@ -458,7 +458,7 @@ export default function CheckupScreen() {
         .from('checkup_videos')
         .insert({
           checkup_id: draft.id, student_id: user.id, item_id: item.id,
-          prompt: item.prompt, storage_path: path, video_url: publicUrl,
+          prompt: item.prompt, storage_path: publicId, video_url: publicUrl,
           order_index: item.order_index ?? 0,
         })
         .select()
@@ -1069,7 +1069,7 @@ export default function CheckupScreen() {
                             )}
                             <VideoPlayer url={v.video_url} height={190} />
                             <View style={styles.clipActions}>
-                              <TouchableOpacity onPress={() => Linking.openURL(v.video_url)}>
+                              <TouchableOpacity onPress={() => Linking.openURL(playableVideoUrl(v.video_url) ?? v.video_url)}>
                                 <Text style={styles.openLink}>⤓  OPEN</Text>
                               </TouchableOpacity>
                               <TouchableOpacity style={styles.removeBtn} onPress={() => handleRemoveVideo(ex, v)}>
@@ -1122,7 +1122,7 @@ export default function CheckupScreen() {
                       {!!v.prompt && <Text style={styles.clipTag}>{v.prompt}</Text>}
                       <VideoPlayer url={v.video_url} height={190} />
                       <View style={styles.clipActions}>
-                        <TouchableOpacity onPress={() => Linking.openURL(v.video_url)}>
+                        <TouchableOpacity onPress={() => Linking.openURL(playableVideoUrl(v.video_url) ?? v.video_url)}>
                           <Text style={styles.openLink}>⤓  OPEN</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.removeBtn} onPress={() => handleRemoveOrphan(v)}>
@@ -1303,7 +1303,7 @@ export default function CheckupScreen() {
                             <Text style={styles.clipTag}>CLIP {i + 1} OF {g.videos.length}</Text>
                           )}
                           <VideoPlayer url={v.video_url} height={190} style={{ marginTop: 10 }} />
-                          <TouchableOpacity onPress={() => Linking.openURL(v.video_url)}>
+                          <TouchableOpacity onPress={() => Linking.openURL(playableVideoUrl(v.video_url) ?? v.video_url)}>
                             <Text style={styles.openLink}>⤓  OPEN</Text>
                           </TouchableOpacity>
                         </View>

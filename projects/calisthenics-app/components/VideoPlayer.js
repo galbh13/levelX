@@ -3,6 +3,7 @@ import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { WebView } from 'react-native-webview';
 import { C } from '../constants/colors';
+import { playableVideoUrl } from '../lib/cloudinaryVideo';
 
 // Minimal video player for a direct/streamable clip URL (Supabase storage video).
 // Web uses a native <video>; native uses a WebView (avoids needing expo-av) —
@@ -143,6 +144,17 @@ export default function VideoPlayer({
   const webRef = useRef(null);
   const videoRef = useRef(null);
 
+  // ── The clips filmed BEFORE uploads went through Cloudinary ────────────────
+  // Those sit in Supabase Storage exactly as the phone filmed them: HEVC/H.265.
+  // A phone decodes that; a desktop browser doesn't — it plays the audio, shows
+  // the right duration, and paints a black rectangle. So on web a legacy clip is
+  // played through Cloudinary's fetch delivery, which transcodes it on the fly
+  // (playableVideoUrl), and `onError` drops back to the raw file if that can't
+  // be served — no worse than before. New clips are already H.264 and skip all
+  // of this.
+  const [webSrc, setWebSrc] = useState(() => playableVideoUrl(url) ?? url);
+  useEffect(() => { setWebSrc(playableVideoUrl(url) ?? url); }, [url]);
+
   // The page is built ONCE per clip. It used to be rebuilt inline on every
   // render, and a fresh source object makes the WebView reload — which is what
   // the "it shows the frame, then goes black and takes a second" bug was: the
@@ -192,10 +204,11 @@ export default function VideoPlayer({
       // eslint-disable-next-line jsx-a11y/media-has-caption
       <video
         ref={videoRef}
-        src={url}
+        src={webSrc}
         controls
         preload={preload}
         playsInline
+        onError={webSrc !== url ? () => setWebSrc(url) : undefined}
         onLoadedMetadata={onRatio ? (e) => {
           const v = e.target;
           if (v.videoWidth && v.videoHeight) onRatio(v.videoWidth / v.videoHeight);

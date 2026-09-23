@@ -23,6 +23,7 @@ import {
   parseGoalsText, formatGoalsText, MAX_GOALS,
 } from '../lib/checkupGoals';
 import GoalsCard from '../components/GoalsCard';
+import { playableVideoUrl } from '../lib/cloudinaryVideo';
 
 const FB_NOTE_MAX = 500;
 
@@ -461,7 +462,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                             <Text style={[styles.clipTag, wide && W.clipTag]}>CLIP {i + 1} OF {g.videos.length}</Text>
                           )}
                           <ReviewClip url={v.video_url} wide={wide} />
-                          <TouchableOpacity onPress={() => Linking.openURL(v.video_url)}>
+                          <TouchableOpacity onPress={() => Linking.openURL(playableVideoUrl(v.video_url) ?? v.video_url)}>
                             <Text style={[styles.openLink, wide && W.openLink]}>⤓  OPEN / DOWNLOAD CLIP</Text>
                           </TouchableOpacity>
                         </View>

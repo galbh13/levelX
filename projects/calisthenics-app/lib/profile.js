@@ -1,6 +1,6 @@
-import { Platform } from 'react-native';
 import { supabase } from './supabase';
 import { uploadAssetToBucket } from './storageUpload';
+import { uploadVideoToCloudinary, isCloudinaryPath } from './cloudinaryVideo';
 import { computeLvl, computeClassMax } from './computeLvl';
 import { evaluatePrestige, prestigeStars } from './prestige';
 import { DEFAULT_JOB } from './jobs';
@@ -18,18 +18,9 @@ export const MAX_SIGNATURE_BYTES = MAX_SIGNATURE_MB * 1024 * 1024;
 
 // ── Signature videos → Cloudinary (transcodes to H.264) ─────────────────────
 // Phones record HEVC/H.265, which desktop browsers can't decode (audio plays,
-// frame is black). Cloudinary transcodes server-side, so the clip plays on phone
-// AND desktop. The phone only waits for a normal upload; the heavy conversion runs
-// on Cloudinary, not the device. Unsigned upload preset → no secret in the client.
+// frame is black). The upload + delivery-URL mechanics live in
+// lib/cloudinaryVideo.js, shared with the weekly check-up clips.
 // (Avatars stay in Supabase Storage — images have no codec problem.)
-const CLOUDINARY_CLOUD  = 'lwfbixc6';
-const CLOUDINARY_PRESET = 'levelx_signatures';
-
-// Always-H.264 delivery URL for a Cloudinary video public_id — the codec desktop
-// browsers can decode (f_mp4 container + vc_h264 codec; q_auto for size).
-function cloudinaryH264Url(publicId) {
-  return `https://res.cloudinary.com/${CLOUDINARY_CLOUD}/video/upload/f_mp4,vc_h264,q_auto/${publicId}.mp4`;
-}
 
 // Everything the Hunter Status screen renders for ONE player. The identity line
 // (LVL / class / stars) is computed the SAME way HomeScreen and the leaderboard
@@ -135,38 +126,13 @@ export function uploadAvatar(userId, asset) {
 // (which transcodes to H.264), then stores the H.264 delivery URL + the Cloudinary
 // public_id on the profile. `asset` is an expo-image-picker Videos asset.
 export async function uploadSignatureVideo(userId, asset) {
-  const form = new FormData();
+  const { url, publicId } = await uploadVideoToCloudinary(asset, {
+    maxBytes: MAX_SIGNATURE_BYTES, sizeLabel: 'clip',
+  });
 
-  if (Platform.OS === 'web') {
-    // Web (incl. levelx.expo.app in a phone browser): send the real Blob/File.
-    const res = await fetch(asset.uri);
-    const blob = await res.blob();
-    if (blob.size > MAX_SIGNATURE_BYTES) {
-      throw new Error(`That clip is ${(blob.size / 1024 / 1024).toFixed(0)} MB. Max is ${MAX_SIGNATURE_MB} MB.`);
-    }
-    const ext = (asset.uri.split('.').pop() ?? 'mp4').toLowerCase().split('?')[0];
-    // Pass a filename so Cloudinary reliably detects the video resource.
-    form.append('file', blob, `signature.${ext.length <= 4 ? ext : 'mp4'}`);
-  } else {
-    // Native RN: FormData takes a { uri, name, type } file descriptor.
-    const ext = (asset.uri.split('.').pop() ?? 'mp4').toLowerCase().split('?')[0];
-    form.append('file', { uri: asset.uri, name: `signature.${ext}`, type: `video/${ext}` });
-  }
-  form.append('upload_preset', CLOUDINARY_PRESET);
-
-  const resp = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/video/upload`,
-    { method: 'POST', body: form },
-  );
-  const data = await resp.json();
-  if (!resp.ok || !data.public_id) {
-    throw new Error(data?.error?.message || 'Video upload failed.');
-  }
-
-  const url = cloudinaryH264Url(data.public_id);
   const { error } = await supabase
     .from('profiles')
-    .update({ signature_video_url: url, signature_video_path: data.public_id })
+    .update({ signature_video_url: url, signature_video_path: publicId })
     .eq('id', userId);
   if (error) throw error;
   return url;
@@ -186,7 +152,7 @@ export async function removeSignatureVideo(userId) {
   // Legacy clips lived in Supabase Storage (path like `<uid>/signature-…`);
   // Cloudinary public_ids look like `signatures/…`. Only clean up the former.
   const p = prev?.signature_video_path;
-  if (p && !p.startsWith('signatures/')) {
+  if (p && !isCloudinaryPath(p)) {
     await supabase.storage.from(PROFILE_BUCKET).remove([p]).catch(() => {});
   }
 }

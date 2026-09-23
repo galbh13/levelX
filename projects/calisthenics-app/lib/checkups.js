@@ -1,13 +1,23 @@
 import { supabase } from './supabase';
+import { isCloudinaryPath } from './cloudinaryVideo';
 
 // Weekly check-up helpers. A check-up is a player's end-of-week submission
 // (written reflection + short video clips); the admin replies with a feedback
 // video URL. See DATABASE.md "checkups" / "checkup_videos".
 
+// Clips THEMSELVES now live on Cloudinary (transcoded to H.264 so a desktop
+// browser can actually paint them — see lib/cloudinaryVideo.js). The bucket
+// stays for the clips uploaded before that, whose storage_path still points here.
 export const CHECKUP_BUCKET  = 'checkup-videos';
 export const CHECKUP_TTL_DAYS = 14;                    // purged this long after creation
 export const MAX_VIDEO_MB     = 50;
 export const MAX_VIDEO_BYTES  = MAX_VIDEO_MB * 1024 * 1024;
+
+// Only LEGACY rows hold a bucket path; a Cloudinary public_id must never be
+// handed to Supabase Storage's remove().
+function bucketPaths(rows = []) {
+  return rows.map(v => v.storage_path).filter(p => p && !isCloudinaryPath(p));
+}
 
 // ─── Weekly schedule ────────────────────────────────────────────────────────────
 // The admin pins a player to a recurring check-up DAY (profiles.checkup_day, 0=Sun
@@ -184,7 +194,7 @@ async function deleteCheckups(ids = []) {
     .from('checkup_videos')
     .select('storage_path')
     .in('checkup_id', ids);
-  const paths = (vids ?? []).map(v => v.storage_path).filter(Boolean);
+  const paths = bucketPaths(vids ?? []);
   if (paths.length) await supabase.storage.from(CHECKUP_BUCKET).remove(paths);
 
   await supabase.from('checkups').delete().in('id', ids);
@@ -200,7 +210,7 @@ async function stripCheckupContent(id) {
     .from('checkup_videos')
     .select('storage_path')
     .eq('checkup_id', id);
-  const paths = (vids ?? []).map(v => v.storage_path).filter(Boolean);
+  const paths = bucketPaths(vids ?? []);
   if (paths.length) await supabase.storage.from(CHECKUP_BUCKET).remove(paths);
 
   await supabase.from('checkup_videos').delete().eq('checkup_id', id);
@@ -458,7 +468,11 @@ export async function repairVideoLinks(repairs = []) {
 export async function deleteCheckupVideo(video) {
   if (!video?.id) return;
   try {
-    if (video.storage_path) await supabase.storage.from(CHECKUP_BUCKET).remove([video.storage_path]);
+    // Cloudinary assets aren't deleted from the client (that needs a signed API
+    // call); they're small and just fall out of use — same trade-off the
+    // signature clip makes. Legacy bucket files still get cleaned up.
+    const paths = bucketPaths([video]);
+    if (paths.length) await supabase.storage.from(CHECKUP_BUCKET).remove(paths);
     await supabase.from('checkup_videos').delete().eq('id', video.id);
   } catch (e) {
     console.error('[checkups] deleteCheckupVideo:', e);
