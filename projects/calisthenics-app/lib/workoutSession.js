@@ -7,16 +7,15 @@
 // Session shape:
 //   {
 //     workoutId, dateStr, title,
-//     startedAt: ISO,
-//     segments: [{ start: ISO, end: ISO|null }],  // open last segment = active
+//     startedAt: ISO,   // the stopwatch — it runs from here until FINISH
 //     log: { [exerciseId]: [{ done: bool, reps: string }] },  // one entry per set
-//     lastActivityAt: ISO,  // last set check / reps edit / skip — drives the
-//                           // idle-trim when the player forgets to press FINISH
+//     skipped: { [exerciseId]: true },
+//     chosenBranch: string|null,
 //   }
 //
-// A "break" is the gap between one segment's end and the next segment's start —
-// the time the player spent out of Workout Mode (exited / phone away) OR paused
-// in place via the ⏸ BREAK button (closed segment while still on the screen).
+// The clock has no breaks, no pausing and no segments: leaving Workout Mode
+// doesn't stop the workout, so a resumed session keeps its original startedAt
+// and the elapsed time is simply now − startedAt.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 

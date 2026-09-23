@@ -126,99 +126,13 @@ function buildLog(exercises, saved) {
   return log;
 }
 
-function withOpenSegment(session) {
-  const segs = session.segments ?? [];
-  const last = segs[segs.length - 1];
-  if (!last || last.end) {
-    return { ...session, segments: [...segs, { start: new Date().toISOString(), end: null }] };
-  }
-  return session;
-}
-
-function withClosedSegment(session, endISO = new Date().toISOString()) {
-  const segs = session.segments ?? [];
-  const last = segs[segs.length - 1];
-  if (last && !last.end) {
-    return {
-      ...session,
-      segments: segs.map((s, i) =>
-        i === segs.length - 1 ? { ...s, end: endISO } : s),
-    };
-  }
-  return session;
-}
-
-// Paused = the last segment is closed while the player is still on the screen.
-function isPaused(session) {
-  const segs = session?.segments ?? [];
-  const last = segs[segs.length - 1];
-  return !!(last && last.end);
-}
-
-// If the player hits FINISH long after their last logged set (finished training,
-// forgot the button), the open tail is dead time — trim it back to the last set.
-const IDLE_TRIM_MS = 5 * 60 * 1000;
-
-// Forgot to pause and came back hours later? A gap this long between log touches
-// can't be rest — it was a break. Longer than any real between-set rest.
-const AUTO_BREAK_MS = 10 * 60 * 1000;
-
-// No activity for this long with the clock RUNNING = the player abandoned the
-// widget (left it open and walked away). The session auto-finishes at the last
-// logged set — or is discarded entirely if nothing was ever logged. Paused /
-// exited sessions never abandon: a stopped clock is an intentional break.
-const ABANDON_MS = 20 * 60 * 1000;
-
-// Retroactively convert a long idle stretch of the OPEN segment into a break,
-// applied the moment the next activity lands: the segment is closed back at the
-// last activity and a fresh one opens now. If the segment has no activity at all
-// (opened the workout, walked away), its start just slides to now — no
-// zero-length "session" rows in the time log.
-function withIdleGapAsBreak(session, nowMs = Date.now()) {
-  const segs = session.segments ?? [];
-  const last = segs[segs.length - 1];
-  if (!last || last.end) return session;
-  const startMs  = new Date(last.start).getTime();
-  const lastAct  = session.lastActivityAt ? new Date(session.lastActivityAt).getTime() : null;
-  const ref      = Math.max(startMs, lastAct ?? 0);
-  if (nowMs - ref <= AUTO_BREAK_MS) return session;
-  const nowISO = new Date(nowMs).toISOString();
-  if (ref <= startMs) {
-    return {
-      ...session,
-      segments: segs.map((s, i) => i === segs.length - 1 ? { ...s, start: nowISO } : s),
-    };
-  }
-  return {
-    ...session,
-    segments: [
-      ...segs.slice(0, -1),
-      { ...last, end: new Date(ref).toISOString() },
-      { start: nowISO, end: null },
-    ],
-  };
-}
-
-// Close the open segment for pause/exit, trimming a long idle tail back to the
-// last activity so "walked away without pausing, then left" doesn't count.
-function closeTrimmed(session, idleMs = AUTO_BREAK_MS) {
-  const segs = session.segments ?? [];
-  const last = segs[segs.length - 1];
-  if (!last || last.end) return session;
-  const startMs = new Date(last.start).getTime();
-  const lastAct = session.lastActivityAt ? new Date(session.lastActivityAt).getTime() : null;
-  if (lastAct && lastAct > startMs && Date.now() - lastAct > idleMs) {
-    return withClosedSegment(session, new Date(lastAct).toISOString());
-  }
-  return withClosedSegment(session);
-}
-
-function activeMs(segments, now) {
-  return (segments ?? []).reduce((sum, s) => {
-    const start = new Date(s.start).getTime();
-    const end   = s.end ? new Date(s.end).getTime() : now;
-    return sum + Math.max(0, end - start);
-  }, 0);
+// ─── The clock ──────────────────────────────────────────────────────────────
+// One stopwatch, one rule: it starts with the session and runs until FINISH.
+// Exiting the screen doesn't stop it — the workout is still on — and there's no
+// pausing, no breaks, and no editing the time after the fact.
+function elapsedMs(session, now = Date.now()) {
+  const start = new Date(session?.startedAt ?? now).getTime();
+  return Math.max(0, now - start);
 }
 
 function fmtDur(ms) {
@@ -228,11 +142,6 @@ function fmtDur(ms) {
   const s = total % 60;
   const pad = (n) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-}
-
-function fmtClock(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 // Index of the exercise the player is currently on = first one whose required
@@ -512,13 +421,11 @@ export default function WorkoutModeScreen({ route, navigation }) {
   // Workout-level description (workouts.purpose) — the same line the detail screen
   // shows before entering, repeated here so it stays visible during the session.
   const [purpose, setPurpose] = useState(workout.purpose ?? '');
-  // FINAL TIME CHECK — the post-FINISH editor. Non-null = open, holding
-  // { segs (all closed), trimmedIdleMs, auto } while the player fixes the clock
-  // (erase false breaks, nudge start/end). Nothing is finalized until CONFIRM.
-  const [adjust, setAdjust] = useState(null);
+  // FINISH guard — a mistaken tap on FINISH used to end the workout outright,
+  // and the only way back was starting over. Now it opens a yes/no.
+  const [confirmFinish, setConfirmFinish] = useState(false);
 
   const sessionRef  = useRef(null);
-  const finishedRef = useRef(false);
   useEffect(() => { sessionRef.current = session; }, [session]);
 
   // The session used to open with the gate sound. It was fired on mount, so any
@@ -578,10 +485,13 @@ export default function WorkoutModeScreen({ route, navigation }) {
       const { byId: gById, byName: gByName } = buildGalleryIndex(galleryRows);
 
       const saved = await loadSession(key);
-      let next = saved
-        ? { ...saved, log: buildLog(exs, saved) }
-        : { workoutId: workout.id, dateStr, title, startedAt: new Date().toISOString(), segments: [], log: buildLog(exs, null) };
-      next = withOpenSegment(next);
+      // A resumed session keeps its ORIGINAL startedAt — the clock never stopped
+      // while the player was away. (Sessions saved by the old segment model carry
+      // no usable start of their own; fall back to their first segment.)
+      const resumedStart = saved?.startedAt ?? saved?.segments?.[0]?.start;
+      const next = saved
+        ? { ...saved, startedAt: resumedStart ?? new Date().toISOString(), segments: undefined, log: buildLog(exs, saved) }
+        : { workoutId: workout.id, dateStr, title, startedAt: new Date().toISOString(), log: buildLog(exs, null) };
 
       if (!alive) return;
       setExercises(exs);
@@ -595,23 +505,8 @@ export default function WorkoutModeScreen({ route, navigation }) {
     return () => { alive = false; };
   }, [workout.id, key, dateStr, title, isGallery]);
 
-  // On exit (unmount) without finishing, close the open segment so the time away
-  // counts as a break and the session resumes cleanly next time. A long idle tail
-  // (forgot to pause, then left) is trimmed back to the last logged activity.
-  useEffect(() => {
-    return () => {
-      if (finishedRef.current || !sessionRef.current) return;
-      saveSession(key, closeTrimmed(sessionRef.current));
-    };
-  }, [key]);
-
   // ── Set logging ────────────────────────────────────────────────────────────
 
-  // Every log touch stamps `lastActivityAt` (drives the idle-trim on finish) and
-  // reopens the clock if the player is on a break — training resumes the timer
-  // automatically, so a forgotten ▶ RESUME can never under-count the session.
-  // The idle-gap pass runs FIRST (against the previous activity stamp), so a
-  // forgotten pause is healed retroactively the moment training resumes.
   // `ex` is passed so an ACCUMULATE exercise can grow itself: the moment the
   // last row carries something, a fresh empty row appears under it, so the
   // player can keep spamming sets until the rep total is banked (max 12 rows).
@@ -628,11 +523,7 @@ export default function WorkoutModeScreen({ route, navigation }) {
         if (sets.length > want) sets = sets.slice(0, want);
         while (sets.length < want) sets = [...sets, { done: false, reps: '' }];
       }
-      const next = withOpenSegment({
-        ...withIdleGapAsBreak(prev),
-        log: { ...prev.log, [exId]: sets },
-        lastActivityAt: new Date().toISOString(),
-      });
+      const next = { ...prev, log: { ...prev.log, [exId]: sets } };
       saveSession(key, next);
       return next;
     });
@@ -646,34 +537,17 @@ export default function WorkoutModeScreen({ route, navigation }) {
       if (!prev) return prev;
       const skipped = { ...(prev.skipped ?? {}) };
       if (skipped[exId]) delete skipped[exId]; else skipped[exId] = true;
-      const next = withOpenSegment({
-        ...withIdleGapAsBreak(prev),
-        skipped,
-        lastActivityAt: new Date().toISOString(),
-      });
-      saveSession(key, next);
-      return next;
-    });
-  }, [key]);
-
-  // ⏸ BREAK / ▶ RESUME — stop the clock without leaving the screen. Pausing
-  // closes the open segment (the same model as exiting), so the gap shows up as
-  // a break in the summary; resuming opens a fresh segment.
-  const togglePause = useCallback(() => {
-    hapticTap();
-    setSession(prev => {
-      if (!prev) return prev;
-      // Pausing after a long idle stretch closes back at the last activity
-      // (closeTrimmed), so "walked away, came back, THEN paused" stays honest.
-      const next = isPaused(prev) ? withOpenSegment(prev) : closeTrimmed(prev);
+      const next = { ...prev, skipped };
       saveSession(key, next);
       return next;
     });
   }, [key]);
 
   // EXIT — leave the live session back to Home (where the RED GATE portal lives).
+  // The clock keeps running: leaving the screen isn't leaving the workout, and
+  // coming back resumes the same session with the same elapsed time.
   // Portal entry: WorkoutMode is a root screen above the tabs, so goBack() pops it
-  // (its unmount effect closes the open segment as a break) and drops back onto the
+  // and drops back onto the
   // tabs, which are already on Home; getParent() is undefined there so the extra
   // navigate is a harmless no-op. Gallery entry: WorkoutMode sits in the Workouts/
   // Admin stack, so goBack() pops within that stack and getParent() (the tab
@@ -739,12 +613,7 @@ export default function WorkoutModeScreen({ route, navigation }) {
 
   function buildSummary(closed) {
     const now = Date.now();
-    const segs = (closed.segments ?? []).map(s => ({ start: s.start, end: s.end ?? new Date(now).toISOString() }));
-    const breaks = [];
-    for (let i = 1; i < segs.length; i++) {
-      const ms = new Date(segs[i].start).getTime() - new Date(segs[i - 1].end).getTime();
-      breaks.push({ start: segs[i - 1].end, end: segs[i].start, ms: Math.max(0, ms) });
-    }
+    const endISO = new Date(now).toISOString();
     // Recap counts the trunk (pre-fork common), the branch actually taken, and the
     // merge (post-fork common ending done by everyone regardless of path).
     const active = exercises.filter(ex =>
@@ -775,11 +644,10 @@ export default function WorkoutModeScreen({ route, navigation }) {
     return {
       title,
       dateStr,
-      totalActiveMs: activeMs(segs, now),
-      spanStart:     segs[0]?.start ?? closed.startedAt,
-      spanEnd:       segs[segs.length - 1]?.end ?? new Date(now).toISOString(),
-      segments:      segs,
-      breaks,
+      // Start to finish, one unbroken stretch — that IS the training time now.
+      totalActiveMs: elapsedMs(closed, now),
+      spanStart:     closed.startedAt,
+      spanEnd:       endISO,
       pathLabel:     chosenLabel,
       exercises:     exSummaries,
       totalSetsDone: exSummaries.reduce((a, e) => a + e.doneCount, 0),
@@ -791,41 +659,10 @@ export default function WorkoutModeScreen({ route, navigation }) {
     };
   }
 
-  // Idle-trim: finishing long after the last logged set means the player was
-  // already done and just forgot the button — end the clock at that last set
-  // instead of now. If the last activity happened inside the open segment,
-  // close it back there; if the entire open segment is idle (came back hours
-  // later and hit FINISH without logging), drop the segment altogether.
-  // A paused session has no open segment and nothing to trim.
-  function computeClosed() {
-    const cur = sessionRef.current;
-    const segs = cur.segments ?? [];
-    const lastSeg = segs[segs.length - 1];
-    const lastAct = cur.lastActivityAt ? new Date(cur.lastActivityAt).getTime() : null;
-    let trimmedIdleMs = 0;
-    let closed;
-    if (lastSeg && !lastSeg.end) {
-      const segStart = new Date(lastSeg.start).getTime();
-      const ref = Math.max(segStart, lastAct ?? 0);
-      if (Date.now() - ref > IDLE_TRIM_MS) {
-        trimmedIdleMs = Date.now() - ref;
-        closed = ref > segStart
-          ? withClosedSegment(cur, new Date(ref).toISOString())
-          : { ...cur, segments: segs.slice(0, -1) };
-      } else {
-        closed = withClosedSegment(cur);
-      }
-    } else {
-      closed = cur;
-    }
-    return { closed, trimmedIdleMs };
-  }
-
-  // The real end of a session: build the summary, clear the local state, mark
-  // the workout complete. Only reached via CONFIRM in the FINAL TIME CHECK.
-  async function finalize(closed, trimmedIdleMs) {
-    finishedRef.current = true;
-    const summary = { ...buildSummary(closed), trimmedIdleMs };
+  // The real end of a session: stop the clock, build the summary, clear the
+  // local state, mark the workout complete. Only reached via the FINISH prompt.
+  async function finalize() {
+    const summary = buildSummary(sessionRef.current);
     await clearSession(key);
     // Gallery previews aren't scheduled, so there's nothing to mark complete.
     if (!isGallery) {
@@ -834,98 +671,18 @@ export default function WorkoutModeScreen({ route, navigation }) {
     navigation.replace('WorkoutSummary', { summary });
   }
 
-  // FINISH now opens the FINAL TIME CHECK instead of jumping to the summary —
-  // one last chance to erase a false break or fix the start/end before the
-  // recap is stamped. The live session is left untouched until CONFIRM, so
-  // ↩ KEEP TRAINING simply closes the editor.
-  function handleFinish(auto = false) {
-    if (!auto) hapticSuccess();
-    const { closed, trimmedIdleMs } = computeClosed();
-    setAdjust({ segs: closed.segments ?? [], trimmedIdleMs, auto });
+  // FINISH asks first. A stray tap used to end the session for good — the only
+  // way back was starting the whole workout again.
+  function handleFinish() {
+    hapticTap();
+    setConfirmFinish(true);
   }
 
-  function confirmAdjust() {
+  function confirmAndFinish() {
     hapticSuccess();
-    finalize({ ...sessionRef.current, segments: adjust.segs }, adjust.trimmedIdleMs);
+    setConfirmFinish(false);
+    finalize();
   }
-
-  // Nudge the workout's start or end by whole minutes — "I started training
-  // before pressing start" / "FINISH was late". Clamped so an edge can never
-  // cross its own segment (≥1 min left) and the end can't pass now.
-  const shiftEdge = useCallback((edge, mins) => {
-    hapticTap();
-    setAdjust(a => {
-      if (!a || !a.segs.length) return a;
-      const segs = [...a.segs];
-      const i = edge === 'start' ? 0 : segs.length - 1;
-      const seg = segs[i];
-      let t = new Date(edge === 'start' ? seg.start : seg.end).getTime() + mins * 60000;
-      if (edge === 'start') {
-        t = Math.min(t, new Date(seg.end).getTime() - 60000);
-        segs[i] = { ...seg, start: new Date(t).toISOString() };
-      } else {
-        t = Math.max(t, new Date(seg.start).getTime() + 60000);
-        t = Math.min(t, Date.now());
-        segs[i] = { ...seg, end: new Date(t).toISOString() };
-      }
-      return { ...a, segs };
-    });
-  }, []);
-
-  // ↩ KEEP TRAINING — close the editor and drop back into the live session.
-  // The press counts as widget activity (idle gap healed into a break, stamp
-  // refreshed), so an auto-abandon can't re-trigger on the very next tick.
-  // A paused session stays paused — only the stamp refreshes.
-  const keepTraining = useCallback(() => {
-    hapticTap();
-    setSession(prev => {
-      if (!prev) return prev;
-      const stamp = { lastActivityAt: new Date().toISOString() };
-      const next = isPaused(prev)
-        ? { ...prev, ...stamp }
-        : withOpenSegment({ ...withIdleGapAsBreak(prev), ...stamp });
-      saveSession(key, next);
-      return next;
-    });
-    setAdjust(null);
-  }, [key]);
-
-  // Erase the break BEFORE segment i: merge it into the previous segment so
-  // the gap counts as training time (it was stretching, not a real break).
-  const eraseBreak = useCallback((i) => {
-    hapticTap();
-    setAdjust(a => {
-      if (!a || i < 1 || i >= a.segs.length) return a;
-      const segs = [...a.segs];
-      segs[i - 1] = { ...segs[i - 1], end: segs[i].end };
-      segs.splice(i, 1);
-      return { ...a, segs };
-    });
-  }, []);
-
-  // Abandonment watch: the clock is RUNNING but nothing has been touched for
-  // ABANDON_MS — the player walked away with the widget open. If anything was
-  // ever logged, auto-finish at the last set (idle-trimmed) and leave the FINAL
-  // TIME CHECK waiting for their return; if the session is completely blank,
-  // discard it — no phantom completed workout. Paused sessions (closed last
-  // segment) never trip this: a stopped clock is an intentional break.
-  useEffect(() => {
-    if (loading || !session || adjust || finishedRef.current) return;
-    const segs = session.segments ?? [];
-    const last = segs[segs.length - 1];
-    if (!last || last.end) return;
-    const lastAct = session.lastActivityAt ? new Date(session.lastActivityAt).getTime() : null;
-    const ref = Math.max(new Date(last.start).getTime(), lastAct ?? 0);
-    if (nowTick - ref <= ABANDON_MS) return;
-    if (!lastAct) {
-      finishedRef.current = true;
-      clearSession(key);
-      exitToHome();
-      return;
-    }
-    handleFinish(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nowTick, session, adjust, loading, key]);
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -978,10 +735,8 @@ export default function WorkoutModeScreen({ route, navigation }) {
   // it moving instead of freezing until the last rep lands.
   const doneFrac      = activeList.reduce((a, ex) => skipped[ex.id] ? a :
     a + exFraction(ex, session.log) * requiredFor(ex), 0);
-  const elapsed       = activeMs(session.segments, nowTick);
-  const breakCount    = Math.max(0, (session.segments?.length ?? 1) - 1);
+  const elapsed       = elapsedMs(session, nowTick);
   const progressPct   = allSets > 0 ? Math.round((doneFrac / allSets) * 100) : 0;
-  const paused        = isPaused(session);
   // Every required set banked — the session is won, everything after is bonus.
   const allClear      = allSets > 0 && doneSets >= allSets;
   const milestone     = milestoneFor(progressPct);
@@ -1197,39 +952,26 @@ export default function WorkoutModeScreen({ route, navigation }) {
   const purposeMarked = !!purpose && parseCoachText(purpose).some(pt => pt.label);
 
   return (
-    <ScreenFrame ready={!loading}>
-      {/* Header */}
+    // `fill` hands the layout to us: the header is PINNED to the top of the card
+    // and only the exercise list scrolls under it, so EXIT, the clock, the
+    // workout name and the progress bar are on screen for the whole session.
+    <ScreenFrame ready={!loading} fill>
+      {/* Header — fixed. Nothing that can grow tall belongs in here (the
+          workout's purpose scrolls with the list below). */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <PillButton label="← EXIT" size="sm" onPress={exitToHome} />
           <View style={styles.headerRight}>
-            <PillButton
-              label={paused ? '▶ RESUME' : '⏸ BREAK'}
-              size="sm"
-              variant={paused ? 'solid' : 'outline'}
-              tone={paused ? 'gold' : 'muted'}
-              onPress={togglePause}
-            />
             <View style={[
               styles.timerPill,
               tc && { borderColor: tc, backgroundColor: rgba(tc, 0.08) },
-              paused && styles.timerPillPaused,
             ]}>
-              <View style={[styles.liveDot, paused && styles.liveDotPaused]} />
-              <Text style={[styles.timerText, tcText, paused && styles.timerTextPaused]}>{fmtDur(elapsed)}</Text>
+              <View style={styles.liveDot} />
+              <Text style={[styles.timerText, tcText]}>{fmtDur(elapsed)}</Text>
             </View>
           </View>
         </View>
-        <Text style={[styles.title, tcText]}>{title?.toUpperCase()}</Text>
-
-        {purpose ? (
-          <View style={styles.purposeRow}>
-            {/* The plain accent bar is dropped when the text carries its own
-                GOAL/NOTE call-outs — those bring their own coloured edge. */}
-            {purposeMarked ? null : <View style={[styles.purposeAccent, tcFill]} />}
-            <CoachText text={purpose} style={styles.purposeText} containerStyle={styles.purposeFlex} />
-          </View>
-        ) : null}
+        <Text style={[styles.title, tcText]} numberOfLines={2}>{title?.toUpperCase()}</Text>
 
         {/* Progress */}
         <View style={styles.progressMetaRow}>
@@ -1237,9 +979,6 @@ export default function WorkoutModeScreen({ route, navigation }) {
             EXERCISE {activeList.length ? curIdx + 1 : 0}/{activeList.length}
           </Text>
           <Text style={styles.progressMeta}>{doneSets}/{allSets} SETS</Text>
-          {paused
-            ? <Text style={styles.onBreakText}>⏸ ON BREAK — CLOCK STOPPED</Text>
-            : breakCount > 0 && <Text style={styles.progressMeta}>{breakCount} BREAK{breakCount > 1 ? 'S' : ''}</Text>}
         </View>
 
         {/* The gauge: a fat clean bar with the number spelled out beside it.
@@ -1261,7 +1000,24 @@ export default function WorkoutModeScreen({ route, navigation }) {
         )}
       </View>
 
+      <ScrollView
+        style={styles.bodyScroll}
+        contentContainerStyle={styles.bodyScrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.list}>
+        {/* The coach's line on the workout — read once on the way in, so it
+            scrolls away with the list instead of eating the pinned header. */}
+        {purpose ? (
+          <View style={styles.purposeRow}>
+            {/* The plain accent bar is dropped when the text carries its own
+                GOAL/NOTE call-outs — those bring their own coloured edge. */}
+            {purposeMarked ? null : <View style={[styles.purposeAccent, tcFill]} />}
+            <CoachText text={purpose} style={styles.purposeText} containerStyle={styles.purposeFlex} />
+          </View>
+        ) : null}
+
         {/* Trunk — the common exercises everyone does */}
         {trunkGroups.map((g, gi) => renderGroup(g, 't', gi, gi === trunkCur))}
 
@@ -1343,112 +1099,40 @@ export default function WorkoutModeScreen({ route, navigation }) {
 
         <View style={{ height: 32 }} />
       </View>
+      </ScrollView>
 
-      {/* ── FINAL TIME CHECK — post-FINISH clock editor ─────────────────────
-          Erase breaks that weren't real, pull the start earlier if training
-          began before the button, trim/extend the end. CONFIRM stamps the
-          summary; ↩ KEEP TRAINING drops back into the live session. */}
-      <Modal visible={!!adjust} transparent animationType="fade" onRequestClose={keepTraining}>
-        {adjust && (
-          <View style={styles.adjustBackdrop}>
-            <ScrollView contentContainerStyle={styles.adjustScroll}>
-              <View style={styles.adjustCard}>
-                <Text style={styles.adjustTitle}>FINAL TIME CHECK</Text>
-                <Text style={styles.adjustSub}>
-                  {adjust.auto
-                    ? '⚠ No activity for 20 min — the workout was closed at your last set. Fix the clock if needed.'
-                    : 'Fix the clock before the recap — started earlier? A break that wasn’t real? Erase it.'}
-                </Text>
+      {/* ── FINISH? — the one guard on the button ───────────────────────────
+          A mis-tap on FINISH used to end the session outright, with no way
+          back but starting the workout over. Now it asks. */}
+      <Modal
+        visible={confirmFinish}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmFinish(false)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>FINISH WORKOUT?</Text>
 
-                <View style={styles.adjustHero}>
-                  <Text style={styles.adjustHeroLabel}>TRAINING TIME</Text>
-                  <Text style={styles.adjustHeroValue}>{fmtDur(activeMs(adjust.segs, Date.now()))}</Text>
-                </View>
-
-                {/* Each edge is its own block: the clock reads on one line, the
-                    nudge pad sits underneath with room to breathe. */}
-                {adjust.segs.length > 0 && (
-                  <>
-                    {[
-                      { key: 'start', label: 'STARTED', at: adjust.segs[0].start },
-                      { key: 'end',   label: 'ENDED',   at: adjust.segs[adjust.segs.length - 1].end },
-                    ].map(edge => (
-                      <View key={edge.key} style={styles.edgeCard}>
-                        <View style={styles.edgeHead}>
-                          <Text style={styles.edgeLabel}>{edge.label}</Text>
-                          <Text style={styles.edgeTime}>{fmtClock(edge.at)}</Text>
-                        </View>
-                        <View style={styles.nudgeRow}>
-                          {[-5, -1, +1, +5].map(m => (
-                            <TouchableOpacity
-                              key={m}
-                              style={styles.nudgeBtn}
-                              activeOpacity={0.8}
-                              onPress={() => shiftEdge(edge.key, m)}
-                            >
-                              <Text style={styles.nudgeText} numberOfLines={1}>
-                                {m > 0 ? `+${m}` : `−${Math.abs(m)}`}m
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      </View>
-                    ))}
-                  </>
-                )}
-
-                <View style={styles.sectionHead}>
-                  <Text style={styles.adjustSection}>BREAKS</Text>
-                  <View style={styles.sectionRule} />
-                  {adjust.segs.length > 1 && (
-                    <Text style={styles.sectionCount}>{adjust.segs.length - 1}</Text>
-                  )}
-                </View>
-
-                {adjust.segs.length < 2 ? (
-                  <View style={styles.breakEmptyCard}>
-                    <Text style={styles.adjustEmpty}>No breaks logged — the clock ran clean.</Text>
-                  </View>
-                ) : adjust.segs.slice(1).map((seg, i) => {
-                  const prev = adjust.segs[i];
-                  const ms = Math.max(0, new Date(seg.start).getTime() - new Date(prev.end).getTime());
-                  return (
-                    <View key={`${prev.end}-${seg.start}`} style={styles.breakCard}>
-                      <View style={styles.breakInfo}>
-                        <Text style={styles.breakDur} numberOfLines={1}>{fmtDur(ms)}</Text>
-                        <Text style={styles.breakRange} numberOfLines={1}>
-                          {fmtClock(prev.end)} → {fmtClock(seg.start)}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.eraseBtn}
-                        activeOpacity={0.8}
-                        onPress={() => eraseBreak(i + 1)}
-                      >
-                        <Text style={styles.eraseText}>ERASE</Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })}
-
-                <PillButton
-                  label="CONFIRM & SEE RECAP"
-                  variant="solid"
-                  size="md"
-                  onPress={confirmAdjust}
-                  style={{ alignSelf: 'stretch', marginTop: 10 }}
-                />
-                <PillButton
-                  label="KEEP TRAINING"
-                  tone="muted"
-                  size="sm"
-                  onPress={keepTraining}
-                  style={{ alignSelf: 'center' }}
-                />
-              </View>
-            </ScrollView>
+            {/* Two answers, one weight: same size, same width — only the colour
+                says which one ends the session. */}
+            <PillButton
+              label={allClear ? 'COMPLETE THE MISSION' : 'YES, FINISH'}
+              variant="solid"
+              tone={allClear ? 'gold' : 'accent'}
+              size="lg"
+              onPress={confirmAndFinish}
+              style={{ alignSelf: 'stretch' }}
+            />
+            <PillButton
+              label="KEEP TRAINING"
+              tone="muted"
+              size="lg"
+              onPress={() => { hapticTap(); setConfirmFinish(false); }}
+              style={{ alignSelf: 'stretch' }}
+            />
           </View>
-        )}
+        </View>
       </Modal>
     </ScreenFrame>
   );
@@ -1460,7 +1144,7 @@ const styles = StyleSheet.create({
     width: '100%', maxWidth: 1440, alignSelf: 'center',
     // 22 to match ScreenHeader — the frame already clears the status bar
     // (ScreenFrame adds insets.top), so a big paddingTop here just left the
-    // EXIT / BREAK / timer row floating below the card's top edge.
+    // EXIT / timer row floating below the card's top edge.
     paddingHorizontal: 24, paddingTop: 22, paddingBottom: 18,
     borderBottomWidth: 1, borderBottomColor: SL.border,
   },
@@ -1472,16 +1156,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: SL.accent, borderRadius: 20,
     backgroundColor: 'rgba(74,158,191,0.08)',
   },
-  // Frozen clock — gold + dashed so a stopped timer can't be mistaken for live.
-  timerPillPaused: {
-    borderColor: SL.gold, borderStyle: 'dashed',
-    backgroundColor: 'rgba(255,215,0,0.06)',
-  },
+
   liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: SL.green },
-  liveDotPaused: { backgroundColor: SL.gold },
   timerText: { fontFamily: F.heading, fontSize: 20, color: SL.accent, letterSpacing: 1 },
-  timerTextPaused: { color: SL.gold },
-  onBreakText: { fontFamily: F.heading, fontSize: 15, color: SL.gold, letterSpacing: 1.5 },
   title: {
     fontFamily: F.heading, fontSize: 34, color: SL.accent,
     letterSpacing: 3, textTransform: 'uppercase', marginTop: 14,
@@ -1515,6 +1192,9 @@ const styles = StyleSheet.create({
 
 
   // List
+  // The only thing that moves: the exercise list scrolls under the pinned header.
+  bodyScroll: { flex: 1, width: '100%' },
+  bodyScrollContent: { flexGrow: 1 },
   list: { paddingHorizontal: 16, paddingTop: 16, gap: 12, width: '100%', maxWidth: 1440, alignSelf: 'center' },
 
   exCard: {
@@ -1690,67 +1370,18 @@ const styles = StyleSheet.create({
     textAlign: 'center', marginVertical: 32,
   },
 
-
-  // ── Final time check (post-FINISH clock editor) ───────────────────────────
-  adjustBackdrop: { flex: 1, backgroundColor: 'rgba(2,5,10,0.9)' },
-  adjustScroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },
-  adjustCard: {
-    width: '100%', maxWidth: 520, backgroundColor: SL.panel,
-    borderWidth: 1.5, borderColor: SL.accent, borderRadius: 16, padding: 20, gap: 10,
+  // ── Finish confirmation ───────────────────────────────────────────────────
+  confirmBackdrop: {
+    flex: 1, backgroundColor: 'rgba(2,5,10,0.9)',
+    justifyContent: 'center', alignItems: 'center', padding: 16,
+  },
+  confirmCard: {
+    width: '100%', maxWidth: 460, backgroundColor: SL.panel,
+    borderWidth: 1.5, borderColor: SL.accent, borderRadius: 16, padding: 20, gap: 12,
     shadowColor: SL.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 22,
   },
-  adjustTitle: {
-    fontFamily: F.heading, fontSize: 24, color: SL.accent, letterSpacing: 2,
-    textAlign: 'center', textTransform: 'uppercase',
+  confirmTitle: {
+    fontFamily: F.heading, fontSize: 26, color: SL.accent, letterSpacing: 2,
+    textAlign: 'center', textTransform: 'uppercase', marginBottom: 4,
   },
-  adjustSub: { fontFamily: F.bodyMed, fontSize: 14, color: SL.muted, letterSpacing: 0.5, textAlign: 'center' },
-  adjustHero: {
-    alignItems: 'center', paddingVertical: 8, gap: 1, borderRadius: 12,
-    borderWidth: 1.5, borderColor: SL.border, backgroundColor: SL.bg,
-  },
-  adjustHeroLabel: { fontFamily: F.body, fontSize: 12, color: SL.muted, letterSpacing: 3 },
-  adjustHeroValue: { fontFamily: F.heading, fontSize: 30, color: SL.text, letterSpacing: 2 },
-  // Edge editors — label + clock on top, a full-width nudge pad beneath, so
-  // nothing has to fight for horizontal room on a phone.
-  edgeCard: {
-    borderWidth: 1, borderColor: SL.border, borderRadius: 12,
-    backgroundColor: 'rgba(74,158,191,0.04)', padding: 12, gap: 10,
-  },
-  edgeHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
-  edgeLabel: { fontFamily: F.body, fontSize: 12, color: SL.muted, letterSpacing: 3 },
-  edgeTime: { fontFamily: F.heading, fontSize: 22, color: SL.accent, letterSpacing: 1 },
-  nudgeRow: { flexDirection: 'row', gap: 8 },
-  nudgeBtn: {
-    flex: 1, paddingVertical: 9, borderRadius: 10,
-    borderWidth: 1.5, borderColor: SL.border, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(74,158,191,0.08)',
-  },
-  nudgeText: { fontFamily: F.heading, fontSize: 15, color: SL.text, letterSpacing: 0.5 },
-  // Section header: label, a hairline that fills the rest, then a count chip.
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-  sectionRule: { flex: 1, height: 1, backgroundColor: 'rgba(26,58,92,0.7)' },
-  adjustSection: { fontFamily: F.body, fontSize: 13, color: SL.muted, letterSpacing: 3 },
-  sectionCount: {
-    fontFamily: F.heading, fontSize: 12, color: SL.gold, letterSpacing: 1,
-    minWidth: 22, textAlign: 'center', paddingVertical: 2, borderRadius: 999,
-    borderWidth: 1, borderColor: 'rgba(255,215,0,0.4)', backgroundColor: 'rgba(255,215,0,0.08)',
-  },
-  adjustEmpty: { fontFamily: F.bodyMed, fontSize: 14, color: SL.muted, letterSpacing: 0.5, textAlign: 'center' },
-  breakEmptyCard: {
-    borderWidth: 1, borderColor: 'rgba(26,58,92,0.6)', borderStyle: 'dashed',
-    borderRadius: 12, paddingVertical: 14, paddingHorizontal: 12,
-  },
-  breakCard: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-    borderWidth: 1, borderColor: 'rgba(255,215,0,0.28)', borderRadius: 12,
-    backgroundColor: 'rgba(255,215,0,0.05)', paddingVertical: 10, paddingHorizontal: 12,
-  },
-  breakInfo: { flex: 1, gap: 2 },
-  breakDur: { fontFamily: F.heading, fontSize: 18, color: SL.gold, letterSpacing: 1 },
-  breakRange: { fontFamily: F.bodyMed, fontSize: 13, color: SL.muted, letterSpacing: 0.5 },
-  eraseBtn: {
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
-    borderWidth: 1.5, borderColor: 'rgba(255,215,0,0.55)', backgroundColor: 'rgba(255,215,0,0.10)',
-  },
-  eraseText: { fontFamily: F.heading, fontSize: 13, color: SL.gold, letterSpacing: 1.5 },
 });

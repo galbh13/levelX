@@ -41,11 +41,9 @@ export default function WorkoutSummaryScreen({ route, navigation }) {
   const { summary } = route.params;
   const {
     title, dateStr, totalActiveMs, spanStart, spanEnd,
-    segments = [], breaks = [], exercises = [], pathLabel = null,
-    totalSetsDone, totalSets, trimmedIdleMs = 0,
+    exercises = [], pathLabel = null,
+    totalSetsDone, totalSets, totalReps = 0,
   } = summary;
-
-  const hadBreaks = breaks.length > 0;
 
   // Fill-the-page recap: the frame runs in `fill` mode (it becomes the whole
   // page) and the body is a flex column that stretches to that full height. The
@@ -70,9 +68,6 @@ export default function WorkoutSummaryScreen({ route, navigation }) {
           <Text style={styles.heroLabel}>TRAINING TIME</Text>
           <Text style={styles.heroValue}>{fmtDur(totalActiveMs)}</Text>
           <Text style={styles.heroSpan}>{fmtClock(spanStart)} → {fmtClock(spanEnd)}</Text>
-          {trimmedIdleMs > 0 && (
-            <Text style={styles.heroTrim}>✂ {fmtDur(trimmedIdleMs)} idle after last set — not counted</Text>
-          )}
         </View>
 
         {/* Stat chips */}
@@ -82,30 +77,10 @@ export default function WorkoutSummaryScreen({ route, navigation }) {
             <Text style={styles.statLabel}>SETS</Text>
           </View>
           <View style={styles.statChip}>
-            <Text style={styles.statValue}>{segments.length}</Text>
-            <Text style={styles.statLabel}>SESSIONS</Text>
+            <Text style={styles.statValue}>{totalReps}</Text>
+            <Text style={styles.statLabel}>REPS</Text>
           </View>
         </View>
-
-        {/* Time log — only meaningful when the session was split by breaks */}
-        {hadBreaks && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>TIME LOG</Text>
-            {segments.map((seg, i) => (
-              <React.Fragment key={i}>
-                <View style={styles.logRow}>
-                  <Text style={styles.logName}>SESSION {i + 1}</Text>
-                  <Text style={styles.logTime}>{fmtClock(seg.start)} → {fmtClock(seg.end)}</Text>
-                </View>
-                {breaks[i] && (
-                  <View style={styles.breakRow}>
-                    <Text style={styles.breakText}>⏸ BREAK · {fmtDur(breaks[i].ms)}</Text>
-                  </View>
-                )}
-              </React.Fragment>
-            ))}
-          </View>
-        )}
 
         {/* Exercise breakdown — flex:1 so it stretches to fill the page */}
         <View style={[styles.section, styles.sectionFill]}>
@@ -193,7 +168,6 @@ const styles = StyleSheet.create({
   heroLabel: { fontFamily: F.body, fontSize: 12, color: SL.muted, letterSpacing: 3 },
   heroValue: { fontFamily: F.heading, fontSize: 32, color: SL.text, letterSpacing: 2 },
   heroSpan: { fontFamily: F.bodyMed, fontSize: 13, color: SL.accent, letterSpacing: 1 },
-  heroTrim: { fontFamily: F.bodyMed, fontSize: 12, color: SL.muted, letterSpacing: 0.5, marginTop: 2 },
 
   statRow: { flexDirection: 'row', gap: 10 },
   statChip: {
@@ -216,11 +190,6 @@ const styles = StyleSheet.create({
   exList: { flex: 1, justifyContent: 'flex-start', overflow: 'hidden' },
   sectionLabel: { fontFamily: F.body, fontSize: 15, color: SL.muted, letterSpacing: 3, marginBottom: 2 },
 
-  logRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  logName: { fontFamily: F.body, fontSize: 18, color: SL.text, letterSpacing: 1.5 },
-  logTime: { fontFamily: F.heading, fontSize: 18, color: SL.accent, letterSpacing: 1 },
-  breakRow: { paddingLeft: 4 },
-  breakText: { fontFamily: F.bodyMed, fontSize: 15, color: SL.gold, letterSpacing: 1 },
 
   exRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
