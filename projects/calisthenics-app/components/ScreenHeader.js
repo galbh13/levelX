@@ -6,7 +6,15 @@ import PillButton from './PillButton';
 // big glow-shadowed centered title, and an optional right-side action. Matches the
 // Gallery header. `subtitle` renders a small muted line under the title (e.g. the
 // player's name above "WEEKLY PLAN").
-export default function ScreenHeader({ title, subtitle, onBack, right, titleStyle, subtitleStyle }) {
+//
+// The header is house ICE by default. A screen that runs a different accent —
+// the 4-WEEK PLAN's ember — passes `backTone` and `dividerStyle` alongside the
+// title style it already passes, so the whole header travels with the page
+// instead of leaving a blue pill and a blue rule stranded on a warm screen.
+export default function ScreenHeader({
+  title, subtitle, onBack, right, titleStyle, subtitleStyle,
+  backTone = 'accent', dividerStyle,
+}) {
   // The side slots RESERVE pill-width only when the header actually has a pill —
   // but then BOTH of them do, even the empty one. Reserving unconditionally cost
   // the title 208dp of centre width on screens with neither a BACK nor an action
@@ -20,7 +28,7 @@ export default function ScreenHeader({ title, subtitle, onBack, right, titleStyl
     <View style={styles.header}>
       <View style={styles.row}>
         <View style={[styles.sideLeft, reserve && styles.sideReserve]}>
-          {onBack ? <PillButton label="← BACK" onPress={onBack} size="sm" /> : null}
+          {onBack ? <PillButton label="← BACK" onPress={onBack} size="sm" tone={backTone} /> : null}
         </View>
         <Text
           style={[styles.title, titleStyle]}
@@ -31,7 +39,7 @@ export default function ScreenHeader({ title, subtitle, onBack, right, titleStyl
         <View style={[styles.sideRight, reserve && styles.sideReserve]}>{right ?? null}</View>
       </View>
       {subtitle ? <Text style={[styles.subtitle, subtitleStyle]}>{subtitle}</Text> : null}
-      <View style={styles.divider} />
+      <View style={[styles.divider, dividerStyle]} />
     </View>
   );
 }

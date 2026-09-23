@@ -141,6 +141,8 @@ The central user table. One row per auth user.
 | `signature_video_path` | text | The clip's **Cloudinary `public_id`** (e.g. `signatures/abc123`). Legacy rows (pre-Cloudinary) instead hold a Supabase `profile-media` path (`<uid>/signature-…`). |
 | `bio` | text | **The player's own words on the PROFILE tab** — who they are as a player. Free text (client-capped at 600 chars), written by the player on the PLAYER & GOALS node; nothing is derived from it. `NULL` = not written yet. Added in `migrations/20260904_profile_bio_goal.sql`. |
 | `end_goal` | text | **The outcome the player is chasing**, same node and same rules as `bio`. Added in `migrations/20260904_profile_bio_goal.sql`. |
+| `height_cm` | numeric(5,1) | **The player's height in cm**, typed on the Player Card's STATS node. Player-written and optional. Added in `migrations/20260920_profile_body_stats.sql`. |
+| `weight_kg` | numeric(5,1) | **The player's weight in kg**, same node and same rules as `height_cm`. Added in `migrations/20260920_profile_body_stats.sql`. |
 | `must_change_password` | boolean | **The invited player is still on the shared starter password.** `NOT NULL DEFAULT false`; set `true` for every account created by the `invite-player` edge function. While it's true, `App.js` renders `SetPasswordScreen` instead of the app (no skip, no navigator); setting a password clears it. Added in `migrations/20260825_invite_player.sql`. See "Player invites" below. |
 | `created_at` | timestamptz | Auto |
 
@@ -221,6 +223,33 @@ The central user table. One row per auth user.
 **Used by:** Every screen. AdminDashboard reads all `player` profiles for the
 read-only roster. Each player reads/writes their own profile (class_id,
 prestige_count) for the HUD and self class management.
+
+---
+
+### `profile_body_stat_history`
+Every height/weight a player has ever had — **append-only**. `profiles.height_cm`
+/ `weight_kg` hold today's number; this table holds the track behind it, read by
+the HISTORY button on the Player Card's STATS node. Added in
+`migrations/20260920_body_stat_history.sql`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | PK. |
+| `user_id` | uuid | → `profiles.id`, `ON DELETE CASCADE`. |
+| `metric` | text | `'height_cm'` | `'weight_kg'` (CHECK). Names the profiles column it mirrors, so a third stat costs one constraint edit. |
+| `value` | numeric(5,1) | The measurement. |
+| `recorded_at` | timestamptz | `NOT NULL DEFAULT now()` — the day shown in the list. |
+
+**RLS:** owner SELECT + INSERT, admin SELECT. There is deliberately **no UPDATE
+and no DELETE policy** — a corrected number is just a later row.
+
+**Written by:** `savePlayerStats` (lib/profile.js), which reads the previous
+values first and appends only what actually changed; a failed append is logged,
+never surfaced, since the profile write already succeeded.
+
+A value that predates this table is **seeded** on first read or first change
+(`seedStatHistory`), stamped `now()` — so a player already carrying 70.5 kg sees
+that number as the first row instead of an empty list.
 
 ---
 

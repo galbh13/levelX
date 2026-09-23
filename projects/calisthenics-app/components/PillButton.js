@@ -4,23 +4,29 @@ import { F } from '../constants/fonts';
 // Glowing "ice pill" button — the shared primary/secondary action used across the
 // player workout screens, matching the Gallery's BACK / + NEW pills.
 //   variant: 'outline' (tinted bg + colored text, default) | 'solid' (filled bg + dark text)
-//   tone:    accent | gold | green | danger | jade | muted
+//   tone:    accent | ice | gold | green | danger | jade | muted | ember
+//            ('ice' is the Player Card's near-white blue — use it on that card,
+//             where the house 'accent' blue reads as a foreign, duller button.)
 //   size:    sm | md | lg
 const TONE = {
   accent: '#4A9EBF',
+  ice:    '#CDF3FF',
   gold:   '#FFD700',
   green:  '#4CAF50',
   danger: '#FF4444',
   jade:   '#1FD79A',
   muted:  '#4a6a8a',
+  ember:  '#FF8A3D',
 };
 const TINT = {
   accent: 'rgba(74,158,191,0.10)',
+  ice:    'rgba(205,243,255,0.10)',
   gold:   'rgba(255,215,0,0.10)',
   green:  'rgba(76,175,80,0.12)',
   danger: 'rgba(255,68,68,0.10)',
   jade:   'rgba(31,215,154,0.12)',
   muted:  'rgba(74,106,138,0.10)',
+  ember:  'rgba(255,138,61,0.12)',
 };
 const SIZE = {
   sm: { paddingVertical: 8,  paddingHorizontal: 16, fontSize: 15 },

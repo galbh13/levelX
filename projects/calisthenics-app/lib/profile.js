@@ -81,6 +81,10 @@ export async function fetchHunterProfile(userId) {
     avatarUrl:         p.avatar_url ?? null,
     signatureVideoUrl: p.signature_video_url ?? null,
     className:         classRes.data?.name ?? null,
+    // 0-based in the DB; the card shows it as "CLASS 3" (players only ever know
+    // their ladder by number — the class NAMES are a job-level detail they
+    // aren't shown yet).
+    classOrder:        classRes.data?.order_index ?? null,
     lvl:               lvlVal ?? 0,
     maxLvl:            maxLvlVal ?? 0,
     stars,
@@ -226,4 +230,137 @@ export async function savePlayerNotes(userId, { bio, endGoal }) {
   if (!data?.length) {
     throw new Error("Didn't save — the profile row wasn't writable (row-level security).");
   }
+}
+
+// ── The player's body stats (Player Card → STATS node) ──────────────────────
+// `height_cm` + `weight_kg` on `profiles` (migration 20260920_profile_body_stats.sql).
+// Player-written, like the notes above — and fetched separately for the SAME
+// reason: a column the live schema hasn't caught up with must not take the whole
+// Player Card down with it.
+
+// Sane bounds, so a slipped keypress can't store "1750 cm".
+export const STAT_BOUNDS = {
+  heightCm: { min: 80,  max: 260 },
+  weightKg: { min: 25,  max: 300 },
+};
+
+// Read them. A missing column just means "not filled in yet".
+export async function fetchPlayerStats(userId) {
+  if (!userId) return { heightCm: '', weightKg: '' };
+  const { data, error } = await supabase
+    .from('profiles').select('height_cm, weight_kg').eq('id', userId).maybeSingle();
+  if (error) {
+    console.error('[profile] fetchPlayerStats:', error.message);
+    return { heightCm: '', weightKg: '' };
+  }
+  return {
+    heightCm: data?.height_cm == null ? '' : String(data.height_cm),
+    weightKg: data?.weight_kg == null ? '' : String(data.weight_kg),
+  };
+}
+
+// Blank clears the column; anything else must parse as a number inside bounds.
+function parseStat(raw, key, label) {
+  const s = String(raw ?? '').trim().replace(',', '.');
+  if (!s) return null;
+  const n = Number(s);
+  const { min, max } = STAT_BOUNDS[key];
+  if (!Number.isFinite(n) || n < min || n > max) {
+    throw new Error(`${label} should be a number between ${min} and ${max}.`);
+  }
+  return Math.round(n * 10) / 10;
+}
+
+// The number a player is ALREADY carrying is their first measurement — it just
+// predates the history table. So before anything is appended for a metric, make
+// sure the value standing on the profile has a row of its own; otherwise the
+// history of a player who set 70.5 kg yesterday would open on "nothing logged
+// yet" and the number on the card would belong to no date at all. Stamped with
+// now(), because the day it was really set was never recorded.
+//
+// Only ever fires when the metric has NO rows, so it can't duplicate. A rejected
+// insert (someone else's card — RLS allows appends to your own rows only) is not
+// an error the caller needs to hear about.
+async function seedStatHistory(userId, metric, value) {
+  if (value == null) return;
+  const { count, error } = await supabase
+    .from('profile_body_stat_history')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('metric', metric);
+  if (error || count) return;
+  await supabase.from('profile_body_stat_history').insert([{ user_id: userId, metric, value }]);
+}
+
+// Write them, and APPEND every change to the history table — a weight is only
+// interesting as a line, not a point (migration 20260920_body_stat_history.sql).
+// `.select()` on the update for the same reason as savePlayerNotes: PostgREST
+// calls an update that matched no rows a success.
+export async function savePlayerStats(userId, { heightCm, weightKg }) {
+  const payload = {
+    height_cm: parseStat(heightCm, 'heightCm', 'Height'),
+    weight_kg: parseStat(weightKg, 'weightKg', 'Weight'),
+  };
+
+  // Read what's there FIRST, so only an actual change is filed. Re-saving the
+  // same number (or opening EDIT and tapping SAVE) must not stamp a new row.
+  const { data: prev } = await supabase
+    .from('profiles').select('height_cm, weight_kg').eq('id', userId).maybeSingle();
+
+  const { data, error } = await supabase
+    .from('profiles').update(payload).eq('id', userId).select('id');
+  if (error) throw new Error(`Didn't save — ${error.message}`);
+  if (!data?.length) {
+    throw new Error("Didn't save — the profile row wasn't writable (row-level security).");
+  }
+
+  const rows = [];
+  for (const [metric, next] of [['height_cm', payload.height_cm], ['weight_kg', payload.weight_kg]]) {
+    const before = prev?.[metric] == null ? null : Number(prev[metric]);
+    // File the number being replaced first, if it never got a row of its own —
+    // otherwise the track would start at the CHANGE and lose where it came from.
+    if (before != null) await seedStatHistory(userId, metric, before);
+    if (next != null && next !== before) rows.push({ user_id: userId, metric, value: next });
+  }
+  if (rows.length) {
+    // The number IS saved by now; a history table the live schema hasn't caught
+    // up with must not turn a good save into an error the player sees.
+    const { error: histErr } = await supabase.from('profile_body_stat_history').insert(rows);
+    if (histErr) console.error('[profile] body stat history:', histErr.message);
+  }
+
+  return {
+    heightCm: payload.height_cm == null ? '' : String(payload.height_cm),
+    weightKg: payload.weight_kg == null ? '' : String(payload.weight_kg),
+  };
+}
+
+// One metric's whole track, newest first — what the HISTORY button reads.
+// `metric` is 'height_cm' | 'weight_kg'.
+export async function fetchStatHistory(userId, metric) {
+  if (!userId) return [];
+
+  // Catch up a player whose number predates this table (see seedStatHistory):
+  // their current value is logged on first read, so the list opens on the value
+  // they're actually carrying rather than on "nothing logged yet".
+  const { data: cur } = await supabase
+    .from('profiles').select(metric).eq('id', userId).maybeSingle();
+  if (cur?.[metric] != null) await seedStatHistory(userId, metric, Number(cur[metric]));
+
+  const { data, error } = await supabase
+    .from('profile_body_stat_history')
+    .select('id, value, recorded_at')
+    .eq('user_id', userId)
+    .eq('metric', metric)
+    .order('recorded_at', { ascending: false })
+    .limit(200);
+  if (error) {
+    console.error('[profile] fetchStatHistory:', error.message);
+    throw new Error(`Couldn't load the history — ${error.message}`);
+  }
+  return (data ?? []).map(r => ({
+    id: r.id,
+    value: Number(r.value),
+    recordedAt: r.recorded_at,
+  }));
 }
