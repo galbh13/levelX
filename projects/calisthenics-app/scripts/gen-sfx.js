@@ -18,8 +18,6 @@
 //     here synthesis is the right answer and not a compromise — and only a
 //     synth can be re-rendered at four different lengths on demand.
 //
-// The title sequence's letter-by-letter bass hits are synthesized too — see intro().
-//
 // Everything is 16-bit mono 44.1k. Keep the files SHORT: every player
 // downloads them on the next OTA update.
 
@@ -177,82 +175,10 @@ function charge(name, rise) {
   writeWav(name, finish(reverb(buf, 0.12, 0.55), 0.6));
 }
 
-// ── 4. INTRO — one bass-drum note per letter ────────────────────────────────
-// Scored to assets/intro.mp4 frame by frame. Every letter that lands gets its
-// own hit — a pitched bass drum, like a tuned tom played through a sub — and
-// the hits BUILD: each one a step higher and a little harder than the last,
-// so the word assembles itself as a rising figure. Then THE drops in and the
-// figure resolves: a fast three-stroke flam back down onto the root, the
-// biggest hit of the sequence, left to ring under the hold frames.
-//
-//   0.00–0.70  stars + the light line   → a low swell, so the first hit lands
-//   S Y S T E M                         → six notes up E minor pentatonic
-//   T H E  (centre-out, ~1 frame apart) → flam onto low E, the downbeat
-//
-// Phone speakers can't reproduce much below ~100 Hz, so every hit carries
-// its note an octave up as well and is driven into soft saturation — that
-// harmonic grit is what lets a "bass" drum read as bass on a phone.
-// If the clip is ever re-cut, these times are the only thing to move.
-const INTRO_LETTERS = [0.733, 0.900, 1.033, 1.200, 1.333, 1.500];   // S Y S T E M
-const INTRO_THE     = [1.833, 1.867, 1.900];                         // H T E
-const E_MINOR_PENT  = [82.41, 98.00, 110.00, 123.47, 146.83, 164.81]; // E2 G2 A2 B2 D3 E3
-
-// A tuned bass drum: the body starts a little sharp and falls onto `note` (the
-// fall IS the thump), with its octave above for phone speakers, a stick click
-// on top, and soft clipping to fatten it.
-function bassHit(buf, at, note, decay, gain, drive = 1.6) {
-  const s0 = Math.floor(at * SR);
-  let ph = 0, lp = 0;
-  for (let i = 0; s0 + i < buf.length; i++) {
-    const t = i / SR;
-    const env = Math.exp(-t / decay) * Math.min(1, t / 0.0015);
-    if (env < 1e-4 && t > 0.05) break;
-    const f = note * (1 + 0.9 * Math.exp(-t / 0.03));
-    ph += 2 * Math.PI * f / SR;
-    lp += 0.25 * ((Math.random() * 2 - 1) - lp);
-    const body = Math.sin(ph) + 0.45 * Math.sin(2 * ph) * Math.exp(-t / (decay * 0.6));
-    const click = 0.5 * lp * Math.exp(-t / 0.006);
-    buf[s0 + i] += gain * Math.tanh(drive * env * (body + click)) / Math.tanh(drive);
-  }
-}
-
-function intro() {
-  const buf = alloc(3.4);
-
-  // The lead-in: low-passed noise swelling under the light line, ducking out
-  // just before the first letter so the first hit has silence to land in.
-  const first = INTRO_LETTERS[0];
-  let a = 0, b = 0;
-  for (let i = 0; i < Math.floor(first * SR); i++) {
-    const t = i / SR;
-    a += 0.004 * ((Math.random() * 2 - 1) - a);
-    b += 0.004 * (a - b);
-    const duck = t > first - 0.05 ? (first - t) / 0.05 : 1;
-    buf[i] += b * 9 * Math.pow(t / first, 2) * duck * 0.3;
-  }
-
-  // SYSTEM: up the scale, each hit harder and a touch longer than the last.
-  INTRO_LETTERS.forEach((at, k) => {
-    const q = k / (INTRO_LETTERS.length - 1);
-    bassHit(buf, at, E_MINOR_PENT[k], 0.16 + 0.08 * q, 0.42 + 0.3 * q);
-  });
-
-  // THE: the flam. Two light grace strokes ride in on the H and T, and the E
-  // lands the real hit — low E, an octave under where the climb started, with
-  // a sub under it and a long decay to carry the hold frames.
-  bassHit(buf, INTRO_THE[0], 82.41, 0.10, 0.45);
-  bassHit(buf, INTRO_THE[1], 82.41, 0.12, 0.55);
-  bassHit(buf, INTRO_THE[2], 41.20, 0.95, 1.0, 2.2);
-  bassHit(buf, INTRO_THE[2], 82.41, 0.55, 0.6, 2.0);
-
-  writeWav('intro.wav', finish(reverb(buf, 0.22, 0.78), 0.85));
-}
-
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(OUT_WEB, { recursive: true });
 swish();
 gate();
-intro();
 // rise (s) — the tick count follows from it. These are mirrored by CHARGE_STEPS
 // in lib/sfx.js, which times the bar's own animation, so the tally runs exactly
 // as long as the fill — keep the two in step.

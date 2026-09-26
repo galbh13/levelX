@@ -21,7 +21,7 @@ import { Platform } from 'react-native';
 //   3. Nothing here is awaited by the UI.
 //
 // The WAVs are built, not shipped in by hand: `node scripts/gen-sfx.js`
-// assembles all seven from CC0 source recordings plus synthesis (see that script
+// assembles all six from CC0 source recordings plus synthesis (see that script
 // and assets/sfx-src/LICENSE.md). Re-run it after touching either.
 
 // Native reads the BUNDLED asset (require → expo-video). Web can't: react-native-web
@@ -29,7 +29,7 @@ import { Platform } from 'react-native';
 // URL behind it. The same WAVs are therefore also emitted into public/sfx, which
 // expo export copies to the web build's root — hence the two tables. Both are
 // written by scripts/gen-sfx.js in one pass, so they can never drift.
-const KEYS = ['swoosh', 'gate', 'intro', 'charge1', 'charge2', 'charge3', 'charge4'];
+const KEYS = ['swoosh', 'gate', 'charge1', 'charge2', 'charge3', 'charge4'];
 
 // Behind a switch rather than a top-level table so the web build never touches
 // the bundled-asset path at all.
@@ -37,7 +37,6 @@ function nativeSource(key) {
   switch (key) {
     case 'swoosh':  return require('../assets/sfx/swoosh.wav');
     case 'gate':    return require('../assets/sfx/gate.wav');
-    case 'intro':   return require('../assets/sfx/intro.wav');
     case 'charge1': return require('../assets/sfx/charge-1.wav');
     case 'charge2': return require('../assets/sfx/charge-2.wav');
     case 'charge3': return require('../assets/sfx/charge-3.wav');
@@ -49,7 +48,6 @@ function nativeSource(key) {
 const WEB_URLS = {
   swoosh:  '/sfx/swoosh.wav',
   gate:    '/sfx/gate.wav',
-  intro:   '/sfx/intro.wav',
   charge1: '/sfx/charge-1.wav',
   charge2: '/sfx/charge-2.wav',
   charge3: '/sfx/charge-3.wav',
@@ -59,7 +57,7 @@ const WEB_URLS = {
 // Per-sound trim, so the kit sits at one level. The swoosh fires dozens of times
 // a session and must stay under the UI; the gate is an event and is allowed to be.
 const VOLUME = {
-  swoosh: 0.4, gate: 0.55, intro: 0.8,
+  swoosh: 0.4, gate: 0.55,
   charge1: 0.45, charge2: 0.45, charge3: 0.45, charge4: 0.45,
 };
 
@@ -95,9 +93,7 @@ async function webLoad(key) {
   } catch {}
 }
 
-const sources = {};   // key → the BufferSource last started, so it can be stopped
-
-function webPlay(key, { rate = 1, volume = 1, offset = 0 } = {}) {
+function webPlay(key, { rate = 1, volume = 1 } = {}) {
   const c = webCtx(); if (!c) return;
   const buf = buffers[key];
   if (!buf) { webLoad(key); return; }          // first call warms it; the next one sounds
@@ -108,8 +104,7 @@ function webPlay(key, { rate = 1, volume = 1, offset = 0 } = {}) {
     const g = c.createGain();
     g.gain.value = (VOLUME[key] ?? 0.6) * volume;
     src.connect(g).connect(c.destination);
-    src.start(0, offset);
-    sources[key] = src;
+    src.start();
   } catch {}
 }
 
@@ -152,13 +147,6 @@ function play(key, opts) {
   if (isWeb) webPlay(key, opts); else nativePlay(key, opts);
 }
 
-function stop(key) {
-  try {
-    if (isWeb) { sources[key]?.stop(); sources[key] = null; }
-    else nativePlayers()[key]?.pause();
-  } catch {}
-}
-
 // Warm the kit so the FIRST sound isn't the one that gets swallowed. Safe to
 // call more than once; safe to call before any user gesture.
 export function primeSfx() {
@@ -179,26 +167,6 @@ export function playSwoosh(dir = 1) {
 
 // Opening the gate into a live session.
 export function playGate() { play('gate'); }
-
-// The title sequence's "ta… DUM", started on the clip's first frame so the hits
-// land on the letters (the times live in scripts/gen-sfx.js → intro()).
-// This is the one sound that can't rely on "first call warms it": it plays once,
-// at cold start. So on web it waits for the decode, then starts late by exactly
-// the time it waited — the hits stay on their frames even if the WAV was slow.
-// Browsers still block it until the page has had a gesture, so a cold web load
-// is usually silent. The APK has no such rule.
-export function playIntro() {
-  if (muted) return;
-  if (!isWeb) { play('intro'); return; }
-  const t0 = Date.now();
-  webLoad('intro').then(() => {
-    const late = (Date.now() - t0) / 1000;
-    if (late < 1.2) play('intro', { offset: late });   // too late to catch the DUM → stay quiet
-  });
-}
-
-// Tapped to skip — cut the sound with the picture.
-export function stopIntro() { stop('intro'); }
 
 // The level bar charging — a tally of ticks stacking up, one per point.
 // `frac` is how much of the track fills (0…1): little to fill, a short count;
