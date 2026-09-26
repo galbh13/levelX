@@ -18,6 +18,8 @@
 //     here synthesis is the right answer and not a compromise — and only a
 //     synth can be re-rendered at four different lengths on demand.
 //
+// The title sequence's "ta… DUM" is synthesized too — see intro() below.
+//
 // Everything is 16-bit mono 44.1k. Keep the files SHORT: every player
 // downloads them on the next OTA update.
 
@@ -175,10 +177,117 @@ function charge(name, rise) {
   writeWav(name, finish(reverb(buf, 0.12, 0.55), 0.6));
 }
 
+// ── 4. INTRO — the title sequence's "ta… DUM" ───────────────────────────────
+// Scored to assets/intro.mp4 frame by frame, after the Netflix ident: a soft
+// knock, then one huge hit that blooms into a chord and rings out.
+//
+//   0.00–0.70  stars + the light line  → a low rumble swelling up from nothing
+//   0.70       the first letter flashes → "ta": a short, muffled tom
+//   0.70–1.55  the letters scan in      → a thin air shimmer riding the scan
+//   1.55       SYSTEM is complete       → "DUM": sub boom + a brassy low chord
+//   1.85       THE drops in             → one small glint on top
+//
+// All synthesized — it is THE SYSTEM announcing itself, so it should sound
+// like a machine the size of a building, not a room with a drum kit in it.
+// If the clip is ever re-cut, these times are the only thing to move.
+const INTRO_TA  = 0.70;
+const INTRO_DUM = 1.55;
+const INTRO_THE = 1.85;
+
+// A drum: a sine whose pitch falls from f0 to f1 (that drop IS the "thump"),
+// with a breath of filtered noise on the attack for the skin.
+function drum(buf, at, f0, f1, decay, gain, skin = 0.3) {
+  const s0 = Math.floor(at * SR);
+  let ph = 0, lp = 0;
+  for (let i = 0; s0 + i < buf.length; i++) {
+    const t = i / SR;
+    const env = Math.exp(-t / decay) * Math.min(1, t / 0.002);
+    if (env < 1e-4 && t > 0.05) break;
+    const f = f1 + (f0 - f1) * Math.exp(-t / 0.045);
+    ph += 2 * Math.PI * f / SR;
+    lp += 0.18 * ((Math.random() * 2 - 1) - lp);
+    buf[s0 + i] += gain * env * (Math.sin(ph) + skin * lp * Math.exp(-t / 0.012));
+  }
+}
+
+function intro() {
+  const buf = alloc(3.4);
+  const N = buf.length;
+
+  // Rumble: low-passed noise, swelling in under the light line and ducking
+  // away just before the first knock so the knock has silence to land in.
+  let a = 0, b = 0;
+  for (let i = 0; i < N; i++) {
+    const t = i / SR;
+    a += 0.004 * ((Math.random() * 2 - 1) - a);
+    b += 0.004 * (a - b);
+    const env = t < INTRO_TA ? Math.pow(t / INTRO_TA, 2) * (t > INTRO_TA - 0.06 ? (INTRO_TA - t) / 0.06 : 1) : 0;
+    buf[i] += b * 9 * env * 0.35;
+  }
+
+  // "ta" — soft and short, pitched a fifth above the DUM so the pair reads as
+  // a question and its answer.
+  drum(buf, INTRO_TA, 150, 82, 0.16, 0.35, 0.5);
+
+  // The scan shimmer: band-limited noise whose centre climbs with the letters.
+  let lo = 0, hi = 0;
+  for (let i = Math.floor(INTRO_TA * SR); i < Math.floor((INTRO_DUM + 0.05) * SR); i++) {
+    const t = i / SR, q = (t - INTRO_TA) / (INTRO_DUM - INTRO_TA);
+    const fc = 2500 + 5000 * q;
+    const k = 1 - Math.exp(-2 * Math.PI * fc / SR);
+    const n = Math.random() * 2 - 1;
+    lo += k * (n - lo);
+    hi += 0.5 * (lo - hi);
+    const env = Math.sin(Math.PI * Math.min(1, q)) * (0.35 + 0.65 * q);
+    buf[i] += (lo - hi) * env * 0.09;
+  }
+
+  // "DUM" — the sub boom underneath…
+  drum(buf, INTRO_DUM, 110, 41, 0.9, 1.0, 0.6);
+  drum(buf, INTRO_DUM, 220, 82, 0.25, 0.35, 0.2);
+
+  // …and the bloom on top: detuned saws on E1/E2/B2/E3/G#3 through a low-pass
+  // that snaps open on the hit and slowly closes, so the chord flares and then
+  // settles into a warm hum that carries the hold frames out.
+  const notes = [41.2, 82.4, 123.47, 164.81, 207.65];
+  const gains = [0.5, 0.45, 0.3, 0.25, 0.14];
+  const s0 = Math.floor(INTRO_DUM * SR);
+  const phs = notes.map(() => [Math.random(), Math.random()]);
+  let f1 = 0, f2 = 0;
+  for (let i = s0; i < N; i++) {
+    const t = (i - s0) / SR;
+    let v = 0;
+    notes.forEach((f, j) => {
+      for (let d = 0; d < 2; d++) {
+        const fr = f * (d ? 1.004 : 0.996);
+        phs[j][d] = (phs[j][d] + fr / SR) % 1;
+        v += gains[j] * (phs[j][d] * 2 - 1);
+      }
+    });
+    const fc = 180 + 1600 * Math.exp(-t / 0.35);
+    const k = 1 - Math.exp(-2 * Math.PI * fc / SR);
+    f1 += k * (v - f1);
+    f2 += k * (f1 - f2);
+    const env = Math.min(1, t / 0.025) * Math.exp(-t / 0.75);
+    buf[i] += f2 * env * 0.32;
+  }
+
+  // THE: a single high glint, quiet, just enough to catch the eye's movement.
+  const g0 = Math.floor(INTRO_THE * SR);
+  for (let i = g0; i < N; i++) {
+    const t = (i - g0) / SR;
+    const env = Math.exp(-t / 0.35) * Math.min(1, t / 0.003);
+    buf[i] += 0.05 * env * (Math.sin(2 * Math.PI * 1318.5 * t) + 0.5 * Math.sin(2 * Math.PI * 2637 * t));
+  }
+
+  writeWav('intro.wav', finish(reverb(buf, 0.28, 0.8), 0.85));
+}
+
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(OUT_WEB, { recursive: true });
 swish();
 gate();
+intro();
 // rise (s) — the tick count follows from it. These are mirrored by CHARGE_STEPS
 // in lib/sfx.js, which times the bar's own animation, so the tally runs exactly
 // as long as the fill — keep the two in step.

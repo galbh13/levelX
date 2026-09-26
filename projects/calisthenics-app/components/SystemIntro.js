@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Platform, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { C } from '../constants/colors';
+import { playIntro, stopIntro } from '../lib/sfx';
 
 const SOURCE = require('../assets/intro.mp4');
 const POSTER = require('../assets/intro-poster.jpg');
@@ -41,6 +42,7 @@ export default function SystemIntro({ onDone }) {
   const fade = useRef(new Animated.Value(1)).current;
   const finished = useRef(false);
   const started = useRef(false);
+  const ended = useRef(false);
 
   const player = useVideoPlayer(SOURCE, (p) => {
     p.loop = false;
@@ -52,6 +54,9 @@ export default function SystemIntro({ onDone }) {
   function finish() {
     if (finished.current) return;
     finished.current = true;
+    // Played to the end → let the chord ring out under the fade. Anything
+    // earlier (a tap, a stall) → cut it, or the DUM lands on the app.
+    if (!ended.current) stopIntro();
     Animated.timing(fade, { toValue: 0, duration: FADE_MS, useNativeDriver: true })
       .start(() => onDone?.());
   }
@@ -79,10 +84,11 @@ export default function SystemIntro({ onDone }) {
         finish();
         return;
       }
+      playIntro();
       playTimer = setTimeout(finish, CLIP_MS + TAIL_MS);
     }
 
-    const ended = player.addListener('playToEnd', finish);
+    const onEnd = player.addListener('playToEnd', () => { ended.current = true; finish(); });
     const status = player.addListener('statusChange', ({ status: s }) => {
       if (s === 'readyToPlay') start();
       else if (s === 'error') {
@@ -101,7 +107,7 @@ export default function SystemIntro({ onDone }) {
     readyTimer = setTimeout(() => { if (!started.current) finish(); }, READY_MS);
 
     return () => {
-      ended.remove();
+      onEnd.remove();
       status.remove();
       clearTimeout(readyTimer);
       clearTimeout(playTimer);
