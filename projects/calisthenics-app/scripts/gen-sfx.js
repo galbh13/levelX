@@ -18,7 +18,7 @@
 //     here synthesis is the right answer and not a compromise — and only a
 //     synth can be re-rendered at four different lengths on demand.
 //
-// The title sequence's "ta… DUM" is synthesized too — see intro() below.
+// The title sequence's letter-by-letter bass hits are synthesized too — see intro().
 //
 // Everything is 16-bit mono 44.1k. Keep the files SHORT: every player
 // downloads them on the next OTA update.
@@ -177,110 +177,75 @@ function charge(name, rise) {
   writeWav(name, finish(reverb(buf, 0.12, 0.55), 0.6));
 }
 
-// ── 4. INTRO — the title sequence's "ta… DUM" ───────────────────────────────
-// Scored to assets/intro.mp4 frame by frame, after the Netflix ident: a soft
-// knock, then one huge hit that blooms into a chord and rings out.
+// ── 4. INTRO — one bass-drum note per letter ────────────────────────────────
+// Scored to assets/intro.mp4 frame by frame. Every letter that lands gets its
+// own hit — a pitched bass drum, like a tuned tom played through a sub — and
+// the hits BUILD: each one a step higher and a little harder than the last,
+// so the word assembles itself as a rising figure. Then THE drops in and the
+// figure resolves: a fast three-stroke flam back down onto the root, the
+// biggest hit of the sequence, left to ring under the hold frames.
 //
-//   0.00–0.70  stars + the light line  → a low rumble swelling up from nothing
-//   0.70       the first letter flashes → "ta": a short, muffled tom
-//   0.70–1.55  the letters scan in      → a thin air shimmer riding the scan
-//   1.55       SYSTEM is complete       → "DUM": sub boom + a brassy low chord
-//   1.85       THE drops in             → one small glint on top
+//   0.00–0.70  stars + the light line   → a low swell, so the first hit lands
+//   S Y S T E M                         → six notes up E minor pentatonic
+//   T H E  (centre-out, ~1 frame apart) → flam onto low E, the downbeat
 //
-// All synthesized — it is THE SYSTEM announcing itself, so it should sound
-// like a machine the size of a building, not a room with a drum kit in it.
+// Phone speakers can't reproduce much below ~100 Hz, so every hit carries
+// its note an octave up as well and is driven into soft saturation — that
+// harmonic grit is what lets a "bass" drum read as bass on a phone.
 // If the clip is ever re-cut, these times are the only thing to move.
-const INTRO_TA  = 0.70;
-const INTRO_DUM = 1.55;
-const INTRO_THE = 1.85;
+const INTRO_LETTERS = [0.733, 0.900, 1.033, 1.200, 1.333, 1.500];   // S Y S T E M
+const INTRO_THE     = [1.833, 1.867, 1.900];                         // H T E
+const E_MINOR_PENT  = [82.41, 98.00, 110.00, 123.47, 146.83, 164.81]; // E2 G2 A2 B2 D3 E3
 
-// A drum: a sine whose pitch falls from f0 to f1 (that drop IS the "thump"),
-// with a breath of filtered noise on the attack for the skin.
-function drum(buf, at, f0, f1, decay, gain, skin = 0.3) {
+// A tuned bass drum: the body starts a little sharp and falls onto `note` (the
+// fall IS the thump), with its octave above for phone speakers, a stick click
+// on top, and soft clipping to fatten it.
+function bassHit(buf, at, note, decay, gain, drive = 1.6) {
   const s0 = Math.floor(at * SR);
   let ph = 0, lp = 0;
   for (let i = 0; s0 + i < buf.length; i++) {
     const t = i / SR;
-    const env = Math.exp(-t / decay) * Math.min(1, t / 0.002);
+    const env = Math.exp(-t / decay) * Math.min(1, t / 0.0015);
     if (env < 1e-4 && t > 0.05) break;
-    const f = f1 + (f0 - f1) * Math.exp(-t / 0.045);
+    const f = note * (1 + 0.9 * Math.exp(-t / 0.03));
     ph += 2 * Math.PI * f / SR;
-    lp += 0.18 * ((Math.random() * 2 - 1) - lp);
-    buf[s0 + i] += gain * env * (Math.sin(ph) + skin * lp * Math.exp(-t / 0.012));
+    lp += 0.25 * ((Math.random() * 2 - 1) - lp);
+    const body = Math.sin(ph) + 0.45 * Math.sin(2 * ph) * Math.exp(-t / (decay * 0.6));
+    const click = 0.5 * lp * Math.exp(-t / 0.006);
+    buf[s0 + i] += gain * Math.tanh(drive * env * (body + click)) / Math.tanh(drive);
   }
 }
 
 function intro() {
   const buf = alloc(3.4);
-  const N = buf.length;
 
-  // Rumble: low-passed noise, swelling in under the light line and ducking
-  // away just before the first knock so the knock has silence to land in.
+  // The lead-in: low-passed noise swelling under the light line, ducking out
+  // just before the first letter so the first hit has silence to land in.
+  const first = INTRO_LETTERS[0];
   let a = 0, b = 0;
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < Math.floor(first * SR); i++) {
     const t = i / SR;
     a += 0.004 * ((Math.random() * 2 - 1) - a);
     b += 0.004 * (a - b);
-    const env = t < INTRO_TA ? Math.pow(t / INTRO_TA, 2) * (t > INTRO_TA - 0.06 ? (INTRO_TA - t) / 0.06 : 1) : 0;
-    buf[i] += b * 9 * env * 0.35;
+    const duck = t > first - 0.05 ? (first - t) / 0.05 : 1;
+    buf[i] += b * 9 * Math.pow(t / first, 2) * duck * 0.3;
   }
 
-  // "ta" — soft and short, pitched a fifth above the DUM so the pair reads as
-  // a question and its answer.
-  drum(buf, INTRO_TA, 150, 82, 0.16, 0.35, 0.5);
+  // SYSTEM: up the scale, each hit harder and a touch longer than the last.
+  INTRO_LETTERS.forEach((at, k) => {
+    const q = k / (INTRO_LETTERS.length - 1);
+    bassHit(buf, at, E_MINOR_PENT[k], 0.16 + 0.08 * q, 0.42 + 0.3 * q);
+  });
 
-  // The scan shimmer: band-limited noise whose centre climbs with the letters.
-  let lo = 0, hi = 0;
-  for (let i = Math.floor(INTRO_TA * SR); i < Math.floor((INTRO_DUM + 0.05) * SR); i++) {
-    const t = i / SR, q = (t - INTRO_TA) / (INTRO_DUM - INTRO_TA);
-    const fc = 2500 + 5000 * q;
-    const k = 1 - Math.exp(-2 * Math.PI * fc / SR);
-    const n = Math.random() * 2 - 1;
-    lo += k * (n - lo);
-    hi += 0.5 * (lo - hi);
-    const env = Math.sin(Math.PI * Math.min(1, q)) * (0.35 + 0.65 * q);
-    buf[i] += (lo - hi) * env * 0.09;
-  }
+  // THE: the flam. Two light grace strokes ride in on the H and T, and the E
+  // lands the real hit — low E, an octave under where the climb started, with
+  // a sub under it and a long decay to carry the hold frames.
+  bassHit(buf, INTRO_THE[0], 82.41, 0.10, 0.45);
+  bassHit(buf, INTRO_THE[1], 82.41, 0.12, 0.55);
+  bassHit(buf, INTRO_THE[2], 41.20, 0.95, 1.0, 2.2);
+  bassHit(buf, INTRO_THE[2], 82.41, 0.55, 0.6, 2.0);
 
-  // "DUM" — the sub boom underneath…
-  drum(buf, INTRO_DUM, 110, 41, 0.9, 1.0, 0.6);
-  drum(buf, INTRO_DUM, 220, 82, 0.25, 0.35, 0.2);
-
-  // …and the bloom on top: detuned saws on E1/E2/B2/E3/G#3 through a low-pass
-  // that snaps open on the hit and slowly closes, so the chord flares and then
-  // settles into a warm hum that carries the hold frames out.
-  const notes = [41.2, 82.4, 123.47, 164.81, 207.65];
-  const gains = [0.5, 0.45, 0.3, 0.25, 0.14];
-  const s0 = Math.floor(INTRO_DUM * SR);
-  const phs = notes.map(() => [Math.random(), Math.random()]);
-  let f1 = 0, f2 = 0;
-  for (let i = s0; i < N; i++) {
-    const t = (i - s0) / SR;
-    let v = 0;
-    notes.forEach((f, j) => {
-      for (let d = 0; d < 2; d++) {
-        const fr = f * (d ? 1.004 : 0.996);
-        phs[j][d] = (phs[j][d] + fr / SR) % 1;
-        v += gains[j] * (phs[j][d] * 2 - 1);
-      }
-    });
-    const fc = 180 + 1600 * Math.exp(-t / 0.35);
-    const k = 1 - Math.exp(-2 * Math.PI * fc / SR);
-    f1 += k * (v - f1);
-    f2 += k * (f1 - f2);
-    const env = Math.min(1, t / 0.025) * Math.exp(-t / 0.75);
-    buf[i] += f2 * env * 0.32;
-  }
-
-  // THE: a single high glint, quiet, just enough to catch the eye's movement.
-  const g0 = Math.floor(INTRO_THE * SR);
-  for (let i = g0; i < N; i++) {
-    const t = (i - g0) / SR;
-    const env = Math.exp(-t / 0.35) * Math.min(1, t / 0.003);
-    buf[i] += 0.05 * env * (Math.sin(2 * Math.PI * 1318.5 * t) + 0.5 * Math.sin(2 * Math.PI * 2637 * t));
-  }
-
-  writeWav('intro.wav', finish(reverb(buf, 0.28, 0.8), 0.85));
+  writeWav('intro.wav', finish(reverb(buf, 0.22, 0.78), 0.85));
 }
 
 fs.mkdirSync(OUT, { recursive: true });
