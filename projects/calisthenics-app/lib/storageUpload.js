@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase';
+import { uploadVideoToCloudinary } from './cloudinaryVideo';
 
 // ── Uploading a picked file to Supabase Storage, on BOTH web and the APK ──────
 //
@@ -109,9 +110,38 @@ export async function uploadAssetToBucket(bucket, path, asset, opts = {}) {
   return publicUrl;
 }
 
-// Convenience for video pickers: builds the storage path's extension + MIME type.
-export function videoMeta(uri) {
-  const ext = extOf(uri, 'mp4');
-  const safe = ext.length <= 4 ? ext : 'mp4';
+// ── Admin videos: Cloudinary, up to 100 MB (2026-10-08) ─────────────────────
+// Exercise demos, quest explainers and tutorial lessons are the coach's own
+// clips — filmed on a phone, so HEVC, and 60–70 MB for a few minutes of 1080p.
+// They used to go straight to Supabase Storage, but the Supabase FREE plan
+// refuses any single file over 50 MB (no setting raises it), so a 61 MB quest
+// video was rejected outright. Cloudinary's free plan takes up to 100 MB per
+// video AND transcodes to H.264, so the clip also plays on a desktop browser.
+// (Verified with a 72 MB 3-min 1080p HEVC clip → ~49 MB H.264 mp4.)
+//
+// 100 MB is the ceiling on the free tier of BOTH services we use; going past it
+// needs a paid Cloudinary plan (then raise ADMIN_VIDEO_MAX_MB).
+//
+// Older clips already in the `exercise-videos` bucket keep playing from there;
+// ADMIN_VIDEO_BUCKET stays exported so deletes of those legacy rows still work.
+export const ADMIN_VIDEO_BUCKET = 'exercise-videos';
+export const ADMIN_VIDEO_MAX_MB = 100;
+
+export function videoMeta(asset) {
+  const fromName = asset.fileName && /\.([a-z0-9]{2,4})$/i.exec(asset.fileName)?.[1];
+  const fromUri  = !String(asset.uri).startsWith('blob:') && /\.([a-z0-9]{2,4})(\?|$)/i.exec(asset.uri)?.[1];
+  const fromMime = asset.mimeType === 'video/quicktime' ? 'mov' : asset.mimeType?.split('/')[1];
+  const ext = String(fromName || fromUri || fromMime || 'mp4').toLowerCase();
+  const safe = /^[a-z0-9]{2,4}$/.test(ext) ? ext : 'mp4';
   return { ext: safe, contentType: `video/${safe === 'mov' ? 'quicktime' : safe}` };
+}
+
+// `folder` is kept for the callers' sake ('exercises' / 'quests'); Cloudinary
+// files everything under the preset's folder. Returns { url, path } where
+// `path` is the Cloudinary public_id (stored as storage_path).
+export async function uploadAdminVideo(folder, asset, { onProgress } = {}) {
+  const { url, publicId } = await uploadVideoToCloudinary(asset, {
+    maxBytes: ADMIN_VIDEO_MAX_MB * 1024 * 1024, sizeLabel: 'video', onProgress,
+  });
+  return { url, path: publicId };
 }

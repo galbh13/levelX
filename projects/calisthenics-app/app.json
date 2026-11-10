@@ -14,7 +14,10 @@
     },
     "ios": {
       "bundleIdentifier": "com.galbenhamo.thesystem",
-      "supportsTablet": true
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.galbenhamo.thesystem",

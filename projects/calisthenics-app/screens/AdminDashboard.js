@@ -14,6 +14,7 @@ import {
 import { DEFAULT_JOB } from '../lib/jobs';
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
+import AccountSwitchButton from '../components/AccountSwitchButton';
 import BirthdayPicker, { birthdayToISO, isPartialBirthday } from '../components/BirthdayPicker';
 
 // Nothing picked yet — the legal "this coach doesn't know the birthday" answer.
@@ -305,7 +306,7 @@ function InviteModal({ visible, onClose, onInvited }) {
 }
 
 // ─── Roster row ─────────────────────────────────────────────────────────────────
-function PlayerRow({ player, index, rankLabel, className, stars, onPress }) {
+function PlayerRow({ player, index, rankLabel, stars, onWorkouts, onManage }) {
   const enter = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -321,15 +322,20 @@ function PlayerRow({ player, index, rankLabel, className, stars, onPress }) {
 
   return (
     <Animated.View style={{ opacity: enter, transform: [{ translateY }, { translateX }] }}>
-      <TapScale onPress={onPress} style={styles.playerCard}>
+      {/* Number, name and prestige gem only — the two buttons are the fast
+          lanes: WORKOUTS jumps straight to the player's workout management,
+          MANAGE opens the full Manage Player hub. */}
+      <View style={styles.playerCard}>
         <View style={styles.rankChip}>
           <Text style={styles.rankText}>{rankLabel}</Text>
         </View>
 
         <View style={styles.cardLeft}>
           <View style={styles.nameRow}>
-            <Text style={[styles.playerName, styles.nameFlex]} numberOfLines={1}>
-              {player.full_name || '(no name)'}
+            {/* Upper-cased here, not via textTransform: Android measures the
+                ORIGINAL text, so the wider caps got cut to "GAL BE…". */}
+            <Text style={[styles.playerName, styles.nameFlex]} numberOfLines={2}>
+              {(player.full_name || '(no name)').toUpperCase()}
             </Text>
             {stars > 0 ? (
               <View style={styles.prestigeMini}>
@@ -339,18 +345,15 @@ function PlayerRow({ player, index, rankLabel, className, stars, onPress }) {
               </View>
             ) : null}
           </View>
-          {/* The email IS the username — showing it here is what makes the
-              roster a usable account list (who is who, which test address is
-              which) without opening every player. */}
-          <Text style={styles.playerEmail} numberOfLines={1}>{player.email || '(no email)'}</Text>
-          <Text style={styles.joinDate}>Joined {formatJoinDate(player.created_at)}</Text>
         </View>
 
-        <View style={styles.classBadge}>
-          <Text style={styles.classBadgeText}>{className ?? 'NO CLASS'}</Text>
-        </View>
-        <Text style={styles.cardChevron}>›</Text>
-      </TapScale>
+        <TapScale onPress={onWorkouts} style={[styles.rowBtn, styles.rowBtnWorkouts]}>
+          <Text style={[styles.rowBtnText, styles.rowBtnWorkoutsText]}>WORKOUTS</Text>
+        </TapScale>
+        <TapScale onPress={onManage} style={styles.rowBtn}>
+          <Text style={styles.rowBtnText}>MANAGE</Text>
+        </TapScale>
+      </View>
     </Animated.View>
   );
 }
@@ -516,6 +519,24 @@ export default function AdminDashboard({ navigation }) {
             <Text style={styles.topBarBtnText} numberOfLines={1}>{'SIGN OUT'}</Text>
           </TapScale>
         </View>
+
+        {/* THE SYSTEM — the door to every course shelf (AdminSystemScreen:
+            TUTORIAL, ATHLETE = LAMBORGHINI, …). Its own full-width bar rather
+            than a seventh tile: the six-tile row is already at its measured
+            limit on a phone, and this is a destination the coach spends real
+            time in, not a quick action. Wrapped in a stretched View because
+            TapScale's Pressable carries no style. */}
+        <View style={styles.tutorialsRow}>
+          <View style={styles.tutorialsWrap}>
+            <TapScale style={styles.tutorialsBar} onPress={() => navigation.navigate('AdminSystem')}>
+              <View style={styles.tutorialsPlay}><Text style={styles.tutorialsPlayIcon}>▶</Text></View>
+              <Text style={styles.tutorialsText}>THE SYSTEM</Text>
+              <Text style={styles.tutorialsChev}>›</Text>
+            </TapScale>
+          </View>
+          {/* One tap into the coach's own player account (lib/accountSwitch). */}
+          <AccountSwitchButton target="player" style={styles.switchBtn} />
+        </View>
       </Animated.View>
 
       {/* Body is always the same height (section header + fixed-height list area)
@@ -546,12 +567,15 @@ export default function AdminDashboard({ navigation }) {
                   player={player}
                   index={i}
                   rankLabel={String(i + 1).padStart(2, '0')}
-                  className={classNames[player.class_id]}
                   stars={prestigeStars({
                     orderIndex: classOrder[player.class_id] ?? 0,
                     classCount: jobCounts[player.job ?? DEFAULT_JOB] ?? null,
                   })}
-                  onPress={() => {
+                  onWorkouts={() => {
+                    setSelectedStudent(player);
+                    navigation.navigate('WorkoutsList', { studentId: player.id });
+                  }}
+                  onManage={() => {
                     setSelectedStudent(player);
                     navigation.navigate('PlayerAdmin', { player });
                   }}
@@ -683,6 +707,33 @@ const styles = StyleSheet.create({
     shadowColor: SL.jade,
   },
   businessBtnText: { color: SL.jade },
+
+  // ─── THE SYSTEM bar — in THE SYSTEM's purple (PersonalScreen) ──────────────
+  tutorialsRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tutorialsWrap: { flex: 1 },
+  switchBtn: { height: 46, borderRadius: 12 },
+  tutorialsBar: {
+    height: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    borderWidth: 1.2,
+    borderColor: '#5a3f99',
+    borderRadius: 12,
+    backgroundColor: 'rgba(169,112,255,0.08)',
+    shadowColor: '#A970FF',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+  },
+  tutorialsPlay: {
+    width: 24, height: 24, borderRadius: 12, borderWidth: 1.3, borderColor: '#A970FF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  tutorialsPlayIcon: { color: '#A970FF', fontSize: 10, marginLeft: 2 },
+  tutorialsText: { flex: 1, fontFamily: F.heading, fontSize: 15, color: '#A970FF', letterSpacing: 3 },
+  tutorialsChev: { fontFamily: F.heading, fontSize: 22, color: '#A970FF', marginTop: -2 },
 
   // ─── Invite modal ───────────────────────────────────────────────────────────
   modalBackdrop: {
@@ -912,7 +963,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: SL.text,
     letterSpacing: 1.2,
-    textTransform: 'uppercase',
   },
   // Prestige medallion (roster) — a gold gem holding the count as a roman numeral,
   // matching the Player Card's prestige crest. Sized to sit beside the 26px name.
@@ -959,11 +1009,24 @@ const styles = StyleSheet.create({
     color: SL.gold,
     letterSpacing: 1.2,
   },
-  cardChevron: {
-    fontFamily: F.heading,
-    fontSize: 21,
-    color: SL.accent,
-    marginLeft: 9,
-    marginTop: -2,
+  rowBtn: {
+    borderWidth: 1.5,
+    borderColor: SL.accent,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginLeft: 8,
+    minWidth: 100,                // both buttons share one width; narrow enough that the name gets the row
+    alignItems: 'center',
+    backgroundColor: 'rgba(74,158,191,0.08)',
+    flexShrink: 0,
   },
+  rowBtnText: {
+    fontFamily: F.heading,
+    fontSize: 12,
+    color: SL.accent,
+    letterSpacing: 1.2,
+  },
+  rowBtnWorkouts: { borderColor: SL.gold, backgroundColor: 'rgba(255,215,0,0.08)' },
+  rowBtnWorkoutsText: { color: SL.gold },
 });

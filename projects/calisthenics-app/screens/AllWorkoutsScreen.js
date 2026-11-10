@@ -454,19 +454,19 @@ export default function AllWorkoutsScreen({ navigation }) {
                 const on = pickedDays.includes(dow);
                 return (
                   <TouchableOpacity
-                    key={label}
+                    key={dow}
                     style={[styles.dayPick, on && styles.dayPickOn]}
                     onPress={() => toggleDay(dow)}
                     activeOpacity={0.75}
                   >
+                    {/* One letter, fixed size — the old 3-letter labels were
+                        shrunk-to-fit per chip on Android (SU · M · FRI …). */}
                     <Text
                       style={[styles.dayPickText, on && styles.dayPickTextOn]}
                       numberOfLines={1}
                       allowFontScaling={false}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.6}
                     >
-                      {label}
+                      {label[0]}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -479,14 +479,14 @@ export default function AllWorkoutsScreen({ navigation }) {
                 tone="muted"
                 onPress={() => setAssignWorkout(null)}
                 disabled={savingAssign}
-                style={{ flex: 1 }}
+                style={{ flex: 1, paddingHorizontal: 8 }}
               />
               <PillButton
                 label="SAVE"
                 variant="solid"
                 onPress={saveAssign}
                 loading={savingAssign}
-                style={{ flex: 2 }}
+                style={{ flex: 1, paddingHorizontal: 8 }}
               />
             </View>
           </View>
@@ -791,9 +791,9 @@ const styles = StyleSheet.create({
   dayPick: {
     flex: 1,
     minWidth: 0,
-    maxWidth: 64,
-    paddingHorizontal: 2,
-    height: 56,
+    maxWidth: 52,
+    aspectRatio: 1,   // round, not a tall pill
+    paddingHorizontal: 0,
     borderWidth: 1.5,
     borderColor: SL.border,
     borderRadius: 999,
@@ -811,9 +811,8 @@ const styles = StyleSheet.create({
   },
   dayPickText: {
     fontFamily: F.bodyMed,
-    fontSize: 18,
+    fontSize: 17,
     color: SL.muted,
-    letterSpacing: 1,
   },
   dayPickTextOn: { color: SL.accent },
   assignButtons: { flexDirection: 'row', gap: 10 },

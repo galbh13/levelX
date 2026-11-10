@@ -25,6 +25,7 @@ import { useAppInsets } from '../constants/layout';
 import { FRAME_PAD, FRAME_PAD_V } from '../components/ScreenFrame';
 import { noteQuestCompleted, noteQuestUncompleted, reconcileQuestProgress } from '../lib/questProgress';
 import { chainLabel } from '../lib/questLabels';
+import QuestVideoButton from '../components/QuestVideoButton';
 
 // An SVG path whose props (here strokeDashoffset) can be driven by an Animated
 // value — lets completed connectors carry a travelling "energy" dash.
@@ -2449,6 +2450,15 @@ export default function QuestTreeScreen({ route, navigation }) {
               'side' but it is shown as the main quest it replaced, so the badge
               follows the pair, not the raw column. */}
           <QuestTypeBadge questType={base?.questType ?? questType} />
+
+          {/* The coach's explainer for this quest. Players see it only when one
+              exists; the admin always sees it, to add / replace / remove. */}
+          <QuestVideoButton
+            classId={classId}
+            chain={chain}
+            isAdmin={isCoachViewer}
+            questTitle={chainLabel(chain)}
+          />
 
           {/* COMBOES only — "SHAPES ?" glossary button. Explains the shapes
               sequence the combo nodes build on. */}

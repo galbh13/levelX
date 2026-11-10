@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../lib/supabase';
-import { uploadAssetToBucket, videoMeta } from '../lib/storageUpload';
+import { loadGalleryClasses } from '../lib/galleryClasses';
+import { uploadAdminVideo } from '../lib/storageUpload';
 import { renameExerciseEverywhere } from '../lib/workouts';
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
@@ -30,7 +31,7 @@ export default function AddExerciseScreen({ navigation, route }) {
 
   const [name,         setName]         = useState(editing?.name ?? '');
   const [movementType, setMovementType] = useState(editing?.movement_type ?? 'Pull');
-  const [videoUrl,     setVideoUrl]     = useState(editing?.video_url ?? '');   // Supabase storage URL
+  const [videoUrl,     setVideoUrl]     = useState(editing?.video_url ?? '');   // Supabase storage URL (H.264)
   const [description,  setDescription]  = useState(editing?.description ?? '');
   const [coachingCues, setCoachingCues] = useState(editing?.coaching_cues ?? '');
   // Target classes — an exercise can target several. Empty set = all classes.
@@ -44,13 +45,8 @@ export default function AddExerciseScreen({ navigation, route }) {
   const [errorMsg,     setErrorMsg]     = useState('');
 
   useEffect(() => {
-    supabase
-      .from('classes')
-      .select('id, name, order_index')
-      // Exercise-library targets follow the 'static' class ladder only.
-      .eq('job', 'static')
-      .order('order_index')
-      .then(({ data }) => setClasses(data ?? []));
+    // One chip per class tier across jobs (see lib/galleryClasses.js).
+    loadGalleryClasses().then(setClasses);
   }, []);
 
   // Tapping a class toggles it in/out of the set; tapping ALL clears the set.
@@ -84,17 +80,10 @@ export default function AddExerciseScreen({ navigation, route }) {
     setUploading(true);
 
     try {
-      // Streams the file off the device — a fetched Blob carries no bytes in JS
-      // on native, so the old blob upload failed on the APK.
-      const { ext, contentType } = videoMeta(asset.uri);
-      const filename = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-      const path = `exercises/${filename}`;
-
-      const publicUrl = await uploadAssetToBucket('exercise-videos', path, asset, {
-        contentType, upsert: false, sizeLabel: 'clip',
-      });
-
-      setVideoUrl(publicUrl);
+      // Coach's own clip, filmed "Most Compatible" (H.264) — straight to
+      // Cloudinary, up to 100 MB. See uploadAdminVideo.
+      const { url } = await uploadAdminVideo('exercises', asset);
+      setVideoUrl(url);
     } catch (e) {
       setErrorMsg(e.message ?? 'Video upload failed.');
     }

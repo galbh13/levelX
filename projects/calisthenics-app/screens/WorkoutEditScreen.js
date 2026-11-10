@@ -10,6 +10,7 @@ import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
 import { ShimmerFrame, BLUE } from '../components/Shimmer';
 import {
+  defaultRest,
   WORKOUT_CATEGORIES, updateWorkoutMeta, replaceWorkoutExercises,
   isAccumulate, accumTarget, ACCUM_TOKEN, MAX_ACCUM_SETS,
 } from '../lib/workouts';
@@ -51,7 +52,7 @@ function computeGroups(list) {
 
 // ─── Exercise row ─────────────────────────────────────────────────────────────
 
-function ExerciseRow({ exercise, letter, showLink, onChange, onRemove, onToggleLink, onMove, canUp, canDown }) {
+function ExerciseRow({ exercise, letter, restHint, showLink, onChange, onRemove, onToggleLink, onMove, canUp, canDown }) {
   const u = exercise._uid;
   const accumulate = isAccumulate(exercise.sets);
   return (
@@ -117,6 +118,14 @@ function ExerciseRow({ exercise, letter, showLink, onChange, onRemove, onToggleL
             value={exercise.reps}
             onChangeText={v => onChange(u, 'reps', v)}
           />
+          <Text style={styles.exMult}>⏱</Text>
+          <TextInput
+            style={styles.exInputSets}
+            placeholder={restHint}
+            placeholderTextColor={SL.muted}
+            value={exercise.rest}
+            onChangeText={v => onChange(u, 'rest', v)}
+          />
         </View>
         {accumulate && (
           <Text style={styles.accumHint}>
@@ -166,6 +175,7 @@ export default function WorkoutEditScreen({ route, navigation }) {
       variation:      ex.variation ?? '',
       sets:           String(ex.sets ?? ''),
       reps:           String(ex.reps ?? ''),
+      rest:           String(ex.rest ?? ''),
       notes:          ex.notes ?? '',          // preserved through save (no inline UI)
       superset_group: ex.superset_group ?? null,
       branch:         ex.branch ?? null,        // null = trunk, 'a'/'b' = path, 'merge' = ending
@@ -281,7 +291,7 @@ export default function WorkoutEditScreen({ route, navigation }) {
   function pickExercise(item) {
     setExercises(prev => [
       ...prev,
-      { _uid: uid(), name: item.name, gallery_id: item.id, variation: '', sets: '', reps: '', notes: '', superset_group: null, branch: pickerTarget, linkedAbove: false },
+      { _uid: uid(), name: item.name, gallery_id: item.id, variation: '', sets: '', reps: '', rest: '', notes: '', superset_group: null, branch: pickerTarget, linkedAbove: false },
     ]);
     setPickerAdded(p => ({ ...p, [item.id]: true }));
     setTimeout(() => setPickerAdded(p => { const n = { ...p }; delete n[item.id]; return n; }), 1200);
@@ -332,6 +342,7 @@ export default function WorkoutEditScreen({ route, navigation }) {
         variation:      e.variation?.trim() || null,
         sets:           String(e.sets ?? '').trim(),
         reps:           e.reps,
+        rest:           e.rest?.trim() || null,
         notes:          e.notes,
         superset_group: groups[i],
         branch:         forkEnabled ? (e.branch ?? null) : null,
@@ -359,6 +370,7 @@ export default function WorkoutEditScreen({ route, navigation }) {
   // Each section is its own list — letters restart at A, link toggle only within it.
   const renderRows = (items) => items.map((ex, i) => (
     <ExerciseRow
+      restHint={defaultRest(category)}
       key={ex._uid}
       exercise={ex}
       letter={String.fromCharCode(65 + i)}
@@ -389,17 +401,22 @@ export default function WorkoutEditScreen({ route, navigation }) {
 
         {/* ── Purpose ── */}
         <Text style={styles.label}>
-          GOAL / PURPOSE <Text style={styles.optional}>(optional)</Text>
+          DESCRIPTION <Text style={styles.optional}>(optional)</Text>
         </Text>
-        {/* One line only here, so the * rule is all-or-nothing: a purpose that
-            IS a requirement ("*bands") renders as the REQUIRED strip. */}
-        <Text style={styles.optional}>Start with * to mark required kit — *bands</Text>
+        {/* Same language CoachText reads: one thought per line, "goal -" /
+            "note -" call-outs, and "*kit" on its own line for REQUIRED. */}
+        <Text style={styles.hint}>
+          One thought per line · goal - … / note - … for call-outs · *bands on its own line marks required kit
+        </Text>
         <TextInput
-          style={styles.input}
-          placeholder="e.g. BUILD PULLING STRENGTH"
+          style={[styles.input, styles.multiline]}
+          placeholder={'What this workout develops...\ngoal - hold the tuck for 10s\n*bands'}
           placeholderTextColor={SL.muted}
           value={purpose}
           onChangeText={setPurpose}
+          multiline
+          numberOfLines={5}
+          textAlignVertical="top"
         />
 
         {/* ── Category ── */}
@@ -657,6 +674,11 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: SL.panel, borderWidth: 1.5, borderColor: SL.border, borderRadius: 12,
     paddingHorizontal: 20, paddingVertical: 18, fontFamily: F.body, fontSize: 21, color: SL.text,
+  },
+  multiline: { minHeight: 170, paddingTop: 18, lineHeight: 30 },
+  hint: {
+    fontFamily: F.body, fontSize: 15, color: SL.muted, lineHeight: 22,
+    letterSpacing: 0.5, marginTop: -4, marginBottom: 10,
   },
 
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, minHeight: 55 },

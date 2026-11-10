@@ -4,10 +4,11 @@ import {
   Modal, ScrollView, Dimensions,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { loadGalleryClasses } from '../lib/galleryClasses';
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
 import { ShimmerFrame, BLUE } from '../components/Shimmer';
-import { isAccumulate, accumTarget, ACCUM_TOKEN, MAX_ACCUM_SETS } from '../lib/workouts';
+import { defaultRest, isAccumulate, accumTarget, ACCUM_TOKEN, MAX_ACCUM_SETS } from '../lib/workouts';
 
 const SL = {
   bg:      '#050912',
@@ -44,7 +45,7 @@ function computeGroups(list) {
 
 // ─── Exercise row ─────────────────────────────────────────────────────────────
 
-function ExerciseRow({ exercise, letter, showLink, onChange, onRemove, onToggleLink, onMove, canUp, canDown }) {
+function ExerciseRow({ exercise, letter, restHint, showLink, onChange, onRemove, onToggleLink, onMove, canUp, canDown }) {
   const uid = exercise._uid;
   const accumulate = isAccumulate(exercise.sets);
   return (
@@ -109,6 +110,14 @@ function ExerciseRow({ exercise, letter, showLink, onChange, onRemove, onToggleL
             value={exercise.reps}
             onChangeText={v => onChange(uid, 'reps', v)}
           />
+          <Text style={styles.exMult}>⏱</Text>
+          <TextInput
+            style={styles.exInputSets}
+            placeholder={restHint}
+            placeholderTextColor={SL.muted}
+            value={exercise.rest}
+            onChangeText={v => onChange(uid, 'rest', v)}
+          />
         </View>
         {accumulate && (
           <Text style={styles.accumHint}>
@@ -170,6 +179,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
       variation:      e.variation ?? '',
       sets:           String(e.sets ?? ''),
       reps:           String(e.reps ?? ''),
+      rest:           String(e.rest ?? ''),
       superset_group: e.superset_group ?? null,
       branch:         e.branch ?? null,
     }));
@@ -201,13 +211,8 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
   const [pickerTarget,     setPickerTarget]     = useState(null);       // which branch the picker adds to
 
   useEffect(() => {
-    supabase
-      .from('classes')
-      .select('id, name, order_index')
-      // Example-workout targets follow the 'static' class ladder only.
-      .eq('job', 'static')
-      .order('order_index')
-      .then(({ data }) => setClasses(data ?? []));
+    // One chip per class tier across jobs (see lib/galleryClasses.js).
+    loadGalleryClasses().then(setClasses);
 
     supabase
       .from('exercises_gallery')
@@ -306,7 +311,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
   function pickExercise(item) {
     setExercises(prev => [
       ...prev,
-      { _uid: uid(), name: item.name, gallery_id: item.id, variation: '', sets: '', reps: '', superset_group: null, branch: pickerTarget, linkedAbove: false },
+      { _uid: uid(), name: item.name, gallery_id: item.id, variation: '', sets: '', reps: '', rest: '', superset_group: null, branch: pickerTarget, linkedAbove: false },
     ]);
     setPickerAdded(p => ({ ...p, [item.id]: true }));
     setTimeout(() => setPickerAdded(p => { const n = { ...p }; delete n[item.id]; return n; }), 1200);
@@ -324,7 +329,12 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
          ...exercises.filter(e => e.branch === 'merge')]
       : exercises;
     const validExercises = ordered.filter(e => e.name.trim());
-    if (validExercises.length === 0) { setErrorMsg('Add at least one exercise.'); return; }
+    // A workout may be ONLY a description (no exercises) — it just needs one or
+    // the other, so an empty shell can't be saved.
+    if (validExercises.length === 0 && !description.trim()) {
+      setErrorMsg('Add an exercise or a description.');
+      return;
+    }
 
     setSaving(true);
     const groups = computeGroups(validExercises);
@@ -349,6 +359,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
         variation:      e.variation?.trim() || null,
         sets:           e.sets.trim() || '3',
         reps:           e.reps.trim() || '—',
+        rest:           e.rest?.trim() || null,
         superset_group: groups[i],
         branch:         forkEnabled ? (e.branch ?? null) : null,
       })),
@@ -383,6 +394,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
   // Each section is its own list — letters restart at A, link toggle only within it.
   const renderRows = (items) => items.map((ex, i) => (
     <ExerciseRow
+      restHint={defaultRest(category)}
       key={ex._uid}
       exercise={ex}
       letter={String.fromCharCode(65 + i)}
@@ -445,11 +457,13 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
         <Text style={styles.label}>CATEGORY</Text>
         <View style={styles.chipRow}>
           {[
-            { k: 'main',      l: 'MAIN QUEST' },
+            { k: 'main',      l: 'STATIC' },
             { k: 'side',      l: 'SIDE QUEST' },
             { k: 'handstand', l: 'HANDSTAND' },
             { k: 'accessory', l: 'ACCESSORIES' },
             { k: 'legs',      l: 'LEGS' },
+            { k: 'imaginary', l: 'IMAGINARY' },
+            { k: 'dynamic',   l: 'DYNAMIC' },
           ].map(c => {
             const on = category === c.k;
             return (

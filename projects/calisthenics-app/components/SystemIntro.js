@@ -45,6 +45,8 @@ export default function SystemIntro({ onDone }) {
   const player = useVideoPlayer(SOURCE, (p) => {
     p.loop = false;
     p.muted = true; // the clip has no audio track; muted also guarantees web autoplay
+    // Never take audio focus from the player's music on launch.
+    try { p.audioMixingMode = 'mixWithOthers'; } catch {}
   });
 
   // Single exit path — every route out (ended, tapped, never loaded, errored)

@@ -4,6 +4,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { loadGalleryClasses } from '../lib/galleryClasses';
 import { useCoach } from '../context/CoachContext';
 import { importGalleryWorkout, WORKOUT_CATEGORIES } from '../lib/workouts';
 import { F } from '../constants/fonts';
@@ -42,7 +43,7 @@ export default function EliteWorkoutsScreen({ navigation }) {
   const load = useCallback(async () => {
     try {
       const [clsRes, wRes] = await Promise.all([
-        supabase.from('classes').select('id, name, order_index').eq('job', 'static').order('order_index'),
+        loadGalleryClasses().then(data => ({ data })),
         supabase
           .from('gallery_example_workouts')
           .select('id, title, description, class_order, class_orders, exercises, branches, category')

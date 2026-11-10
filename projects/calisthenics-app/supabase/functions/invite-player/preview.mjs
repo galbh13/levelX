@@ -29,8 +29,8 @@ const { subject, text, html } = buildWelcomeEmail({
   fullName: 'Ron Levi',
   password: 'PASSWORD',
   appUrl: 'https://levelx.expo.app',
-  playUrl: withStores ? 'https://play.google.com/store/apps/details?id=com.levelx.app' : '',
-  iosUrl: withStores ? 'https://apps.apple.com/app/id0000000000' : '',
+  playUrl: withStores ? 'https://play.google.com/store/apps/details?id=com.galbenhamo.thesystem' : '',
+  iosUrl: withStores ? 'https://testflight.apple.com/join/J3Z9GAJb' : '',
   onboardingCallUrl: withBooking
     ? 'https://calendly.com/the-handstand-system/onboarding'
     : `https://wa.me/972533453199?text=${encodeURIComponent("I'm in. Let's book my onboarding call.")}`,

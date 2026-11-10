@@ -12,6 +12,7 @@ import { useDesktopLayout } from '../constants/layout';
 import { GearLine } from '../components/CoachText';
 import { splitGear } from '../lib/gear';
 import { findExerciseUsage, deleteExerciseEverywhere } from '../lib/workouts';
+import { loadGalleryClasses } from '../lib/galleryClasses';
 
 // Video-game "upgrade" arrow (double chevron pointing up) — the placeholder icon
 // for exercises with no thumbnail.
@@ -265,14 +266,8 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
   }, [navigation]);
 
   async function loadClasses() {
-    const { data } = await supabase
-      .from('classes')
-      .select('id, name, order_index')
-      // Exercise-library targets follow the 'static' class ladder; other jobs
-      // (e.g. handstand) don't appear as gallery class filters.
-      .eq('job', 'static')
-      .order('order_index');
-    const rows = data ?? [];
+    // One chip per class tier across jobs (see lib/galleryClasses.js).
+    const rows = await loadGalleryClasses();
     setClasses(rows);
     // Keep a remembered class if it still exists; otherwise fall back to the first.
     if (rows.length > 0) {
@@ -683,15 +678,17 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
           </View>
 
           {/* Goal filter within the class — categories mirror the workout builder
-              (AddExampleWorkoutScreen): MAIN QUEST / SIDE QUEST / ACCESSORIES. */}
+              (AddExampleWorkoutScreen): STATIC / SIDE QUEST / ACCESSORIES. */}
           <Text style={styles.sectionLabel}>GOAL</Text>
           <View style={styles.chipWrap}>
             {[
-              { k: 'main',      l: 'MAIN QUEST' },
+              { k: 'main',      l: 'STATIC' },
               { k: 'side',      l: 'SIDE QUEST' },
               { k: 'handstand', l: 'HANDSTAND' },
               { k: 'accessory', l: 'ACCESSORIES' },
               { k: 'legs',      l: 'LEGS' },
+              { k: 'imaginary', l: 'IMAGINARY' },
+              { k: 'dynamic',   l: 'DYNAMIC' },
             ].map(c => (
               <TouchableOpacity
                 key={c.k}

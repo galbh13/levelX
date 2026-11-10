@@ -20,6 +20,9 @@ export const CLOUDINARY_CLOUD  = 'lwfbixc6';
 export const CLOUDINARY_PRESET = 'levelx_signatures';   // unsigned preset
 
 const UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;   // big clip on a slow phone connection
+// Cloudinary's ceiling for ONE upload request is 100 MB; past this, chunk it.
+const CHUNK_THRESHOLD = 95 * 1024 * 1024;
+const CHUNK_BYTES     = 20 * 1024 * 1024;
 
 const NETWORK_HINT =
   'Upload failed — the connection dropped mid-upload. Stay on Wi-Fi if you can, keep the app open, and try again.';
@@ -64,6 +67,8 @@ export function isCloudinaryUrl(url) {
 export function playableVideoUrl(url) {
   if (Platform.OS !== 'web' || !url) return null;
   if (isCloudinaryUrl(url) || !url.includes('/storage/v1/object/public/')) return null;
+  // The coach's own clips (exercise-videos bucket) are uploaded H.264 already.
+  if (url.includes('/public/exercise-videos/')) return null;
   return cloudinaryFetchUrl(url);
 }
 
@@ -90,28 +95,64 @@ function assertSize(bytes, maxBytes, sizeLabel = 'clip') {
 // native layer streams it off disk — never fetch→blob→upload on device.
 export async function uploadVideoToCloudinary(asset, opts = {}) {
   const { maxBytes = null, sizeLabel = 'clip', onProgress } = opts;
-
-  const form = new FormData();
   const ext = extOf(asset.uri);
+  const name = `clip.${ext}`;
 
   if (Platform.OS === 'web') {
     // Web (incl. levelx.expo.app in a phone browser): send the real Blob/File.
     const blob = await (await fetch(asset.uri)).blob();
     assertSize(blob.size, maxBytes, sizeLabel);
+    // Cloudinary refuses a single request over 100 MB — bigger files (admin
+    // uploads are uncapped) go up in chunks of one shared upload.
+    if (blob.size > CHUNK_THRESHOLD) return uploadChunked(blob, name, onProgress);
+    const form = new FormData();
     // Pass a filename so Cloudinary reliably detects the video resource.
-    form.append('file', blob, `clip.${ext}`);
-  } else {
-    // The picker reports the size, so an oversized clip is rejected BEFORE we
-    // spend the user's data on it.
-    assertSize(asset.fileSize, maxBytes, sizeLabel);
-    form.append('file', { uri: asset.uri, name: `clip.${ext}`, type: `video/${ext === 'mov' ? 'quicktime' : ext}` });
+    form.append('file', blob, name);
+    form.append('upload_preset', CLOUDINARY_PRESET);
+    return toResult(await postToCloudinary(form, { onProgress }));
   }
-  form.append('upload_preset', CLOUDINARY_PRESET);
 
-  const data = await new Promise((resolve, reject) => {
+  // The picker reports the size, so an oversized clip is rejected BEFORE we
+  // spend the user's data on it.
+  assertSize(asset.fileSize, maxBytes, sizeLabel);
+  const form = new FormData();
+  form.append('file', { uri: asset.uri, name, type: `video/${ext === 'mov' ? 'quicktime' : ext}` });
+  form.append('upload_preset', CLOUDINARY_PRESET);
+  return toResult(await postToCloudinary(form, { onProgress }));
+}
+
+function toResult(data) {
+  return { url: cloudinaryH264Url(data.public_id), publicId: data.public_id };
+}
+
+// Cloudinary's chunked upload: every piece carries the same X-Unique-Upload-Id
+// and its byte range; the response to the LAST piece is the finished asset.
+// Pieces go up one at a time, so a dropped connection costs one chunk, not the
+// whole file.
+async function uploadChunked(blob, name, onProgress) {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const total = blob.size;
+  let data = null;
+  for (let start = 0; start < total; start += CHUNK_BYTES) {
+    const end = Math.min(start + CHUNK_BYTES, total);
+    const form = new FormData();
+    form.append('file', blob.slice(start, end), name);
+    form.append('upload_preset', CLOUDINARY_PRESET);
+    data = await postToCloudinary(form, {
+      headers: { 'X-Unique-Upload-Id': id, 'Content-Range': `bytes ${start}-${end - 1}/${total}` },
+      onProgress: onProgress && (p => onProgress((start + p * (end - start)) / total)),
+      needsId: end === total,
+    });
+  }
+  return toResult(data);
+}
+
+function postToCloudinary(form, { headers = {}, onProgress, needsId = true } = {}) {
+  return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/video/upload`);
     xhr.timeout = UPLOAD_TIMEOUT_MS;
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
 
     if (onProgress && xhr.upload) {
       xhr.upload.onprogress = e => {
@@ -121,7 +162,7 @@ export async function uploadVideoToCloudinary(asset, opts = {}) {
     xhr.onload = () => {
       let body = null;
       try { body = JSON.parse(xhr.responseText); } catch {}
-      if (xhr.status >= 200 && xhr.status < 300 && body?.public_id) return resolve(body);
+      if (xhr.status >= 200 && xhr.status < 300 && (!needsId || body?.public_id)) return resolve(body);
       reject(new Error(body?.error?.message || `Video upload failed (${xhr.status}).`));
     };
     xhr.onerror   = () => reject(new Error(NETWORK_HINT));
@@ -129,6 +170,4 @@ export async function uploadVideoToCloudinary(asset, opts = {}) {
     xhr.onabort   = () => reject(new Error('Upload cancelled.'));
     xhr.send(form);
   });
-
-  return { url: cloudinaryH264Url(data.public_id), publicId: data.public_id };
 }

@@ -113,15 +113,15 @@ export default function PlayerBillingScreen({ navigation, route }) {
   );
   const paidThisMonth = thisMonthRows.length > 0;
 
-  // Phone and birthday are typed on the ＋ NEW PLAYER form and arrive here
-  // already filled in. Required means required: they are how you actually reach
-  // a customer, so the card will not save with either one blank.
-  const missingContact = !String(form?.phone ?? '').trim() || !String(form?.birthday ?? '').trim();
+  // Phone is typed on the ＋ NEW PLAYER form and arrives here already filled in.
+  // It is how you actually reach a customer, so the card will not save without
+  // it. Birthday is optional — the coach often doesn't know it.
+  const missingContact = !String(form?.phone ?? '').trim();
 
   async function save() {
     if (!form || saving) return;
     if (missingContact) {
-      setError('Phone and birthday are both required.');
+      setError('Phone is required.');
       return;
     }
     setSaving(true);
@@ -293,7 +293,7 @@ export default function PlayerBillingScreen({ navigation, route }) {
                 keyboardType="phone-pad"
               />
               <Field
-                label="BIRTHDAY · REQUIRED"
+                label="BIRTHDAY · OPTIONAL"
                 value={form.birthday}
                 onChangeText={(t) => set({ birthday: t })}
                 placeholder="YYYY-MM-DD"
@@ -301,7 +301,7 @@ export default function PlayerBillingScreen({ navigation, route }) {
             </View>
             {missingContact ? (
               <Text style={styles.required}>
-                Both arrive filled in from the ＋ NEW PLAYER form. Fill the blank one before saving.
+                The phone arrives filled in from the ＋ NEW PLAYER form. Fill it in before saving.
               </Text>
             ) : null}
 

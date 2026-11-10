@@ -1,5 +1,5 @@
-import { useContext, useState } from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
+import { useContext, useRef, useState } from 'react';
+import { View, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { C } from '../constants/colors';
 import { CARD_W, useAppInsets } from '../constants/layout';
@@ -79,14 +79,44 @@ export default function ScreenFrame({ children, overlay = null, ready = true, co
     ? null
     : <ShimmerFrame style={styles.border} colors={colors} radius={18} thickness={4} duration={duration} active />;
 
+  // When the keyboard opens, ScaledRoot (App.js) shrinks the canvas so the card
+  // ends at the keyboard's top. The card's scroll gets shorter, and the field
+  // being typed into may now sit below its bottom edge — scroll it back into
+  // view. Measured in layout units, so the ScaledRoot transform doesn't matter.
+  const scrollRef = useRef(null);
+  const scrollY = useRef(0);
+  const viewH = useRef(0);
+  const onScrollLayout = (e) => {
+    const h = e.nativeEvent.layout.height;
+    const shrank = viewH.current > 0 && h < viewH.current;
+    viewH.current = h;
+    if (!shrank) return;
+    const input = TextInput.State.currentlyFocusedInput?.();
+    const inner = scrollRef.current?.getInnerViewRef?.();
+    if (!input || !inner || !input.measureLayout) return;
+    input.measureLayout(inner, (_x, y, _w, fieldH) => {
+      const margin = 24;
+      const bottom = y + fieldH + margin;
+      if (bottom > scrollY.current + h) {
+        scrollRef.current?.scrollTo({ y: bottom - h, animated: true });
+      } else if (y - margin < scrollY.current) {
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - margin), animated: true });
+      }
+    }, () => {});
+  };
+
   // Default mode's scroll lives INSIDE the card, so scrolling moves the content
   // and never the frame.
   const body = fill ? children : (
     <ScrollView
+      ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      onLayout={onScrollLayout}
+      onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={32}
     >
       {children}
     </ScrollView>

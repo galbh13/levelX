@@ -737,7 +737,11 @@ drops the player into the inner list with no memory of how they got there.
   registered in `PersonalStack`) with the viewed player's id. **This is the
   Player Card's only entry point** — see "Player Profiles" below. PLAYER & GOALS
   (`profiles.bio` / `profiles.end_goal`) used to be its own node HERE; on
-  2026-09-06 it moved ONTO the card, above the signature move.
+  2026-09-06 it moved ONTO the card, above the signature move. It carries THREE
+  fields: PLAYER DESCRIPTION (`bio`), END GOAL (`end_goal`) and **IDENTITY**
+  (`profiles.identity`, 2026-10-02) — who the player IS. IDENTITY is an
+  important one: other features will read it, so always fetch it through
+  `fetchPlayerNotes` in lib/profile.js.
 - **4-WEEK PLAN (ember) — the SPECIAL node (2026-09-18).** See below.
 - **THE SYSTEM (purple).** No longer a locked node — it is the DOOR to the second
   list. Everything not ready yet lives behind it.
@@ -747,9 +751,24 @@ drops the player into the inner list with no memory of how they got there.
   the same thing HomeScreen's TUTORIAL pill starts. Gated by `TUTORIAL_ENABLED`
   (`constants/flags`) — while the tour is off it still SHOWS, locked, so the
   player knows it exists.
-- **COMMON LANGUAGE (jade).** The app's vocabulary (LVL, class, prestige, quest,
-  combo, the shapes) in one place. Last, because it is the thing you go LOOK
-  something up in.
+- **THE SYSTEM's list is DATA, not code (2026-10-27).** Each entry is a
+  **COURSE** — a row of `system_courses` (key, title, colour, order;
+  `supabase/migrations/20261027_system_courses.sql`, code `lib/systemCourses.js`).
+  A course holds **MODULES** (rows of `tutorials` with `section` = course key),
+  each module holds its videos. Seeded: TUTORIAL (gold) and ATHLETE =
+  LAMBORGHINI (red; was COMMON LANGUAGE). The coach adds/deletes courses from
+  AdminDashboard → **THE SYSTEM** (purple bar, `AdminSystemScreen`, ＋ ADD
+  COURSE: name + colour) — no app update. Every course screen is painted from
+  its colour via `themeFor()`.
+- **MODULE ASSIGNMENT (2026-10-28).** Each module has one free-text
+  `tutorials.assignment` (homework, questions, a task — migration
+  `20261028_module_assignment.sql`, **run on live Supabase**). The coach writes it
+  on EDIT MODULE → ASSIGNMENT (own SAVE); the player reads it at the bottom of
+  `TutorialScreen`, under the lesson list, as **FINAL ASSIGNMENT**, hidden when
+  empty. Each VIDEO can also have its own `tutorial_videos.assignment`
+  (`20261028_lesson_assignment.sql`, also run on live) — written in that video's
+  ▾ on EDIT MODULE, shown under the playing video's controls. Per-video notes
+  (`tutorial_videos.description`) are separate and still show under the title.
 - The coach's online course (nutrition, sleep, recovery) lands in this list too
   once it is recorded.
 
@@ -1076,6 +1095,12 @@ Two layers, resolved at read time in [lib/schedule.js](lib/schedule.js)
     and `customized_at` rides along on the save's EXISTING metadata update rather
     than costing a second round trip. Migration
     `migrations/20260830_workout_template_link.sql`.
+  **A workout may be DESCRIPTION-ONLY (2026-10-02)** — zero exercises is legit.
+  The library builder requires a title plus an exercise OR a description; the
+  player-copy editor never required exercises. Import copies it fine (no exercise
+  rows). Workout Mode treats it as clear from the start (COMPLETE THE MISSION),
+  and the "no exercises" line hides when a description is there. No schema change
+  — `exercises` JSONB defaults to `[]` and `workouts` never needed rows.
   Gallery example workouts store exercises/branches INLINE (JSONB). (The admin gallery `ExerciseGalleryScreen`
   is the AUTHORING tool — exercises tab + example-workout create/edit/delete — and is
   not where players import from.)
@@ -1087,6 +1112,17 @@ Rule: a date shows its override rows if any exist, else the weekday's template
 weekday template into override rows for that date). HomeScreen & WorkoutsScreen
 read via this resolution; never query one table alone for "what's on a day". EXP
 was removed (2026-06-05) — completing a workout/quest awards nothing now.
+
+**EDIT DAY rules (2026-10-02).** ✕ removes a workout from THAT date only; ADD puts
+one on; ↺ RESET rebuilds the weekly skeleton but KEEPS any workout already
+completed on the date (even an extra one). Two traps, both fixed — keep them fixed:
+· **Emptying a day needs a marker.** Zero rows = "follow the skeleton", so removing
+  a date's last workout made it reappear. The date now keeps one row with
+  `workout_id = NULL` (`markDayCleared` / `isDayMarker` in lib/schedule.js); every
+  reader of `workout_override_workouts` must skip it when listing workouts.
+· **Materialize from the DB, not screen state.** `ensureMaterialized` reads the
+  date's rows before copying the skeleton; trusting stale state (day reset/edited
+  elsewhere since the last fetch) made the edit land on an empty date and snap back.
 
 **A date carries a workout at most ONCE (2026-09-01).** Nothing used to enforce
 that, and a doubled row showed the player the same mission twice — tick one, the
@@ -1107,6 +1143,30 @@ older completion history is intentionally discarded. See DATABASE.md. **Day
 "accomplished" rule** (the shining ice-blue day cell): a workout day glows when all
 its workouts are completed; a **REST day** (no workouts) glows when all active
 **daily quests** are checked off for that date.
+
+### IMAGINARY workouts live under DAILY QUESTS (2026-10-02)
+Imaginary workouts (mental rehearsal = description only; ghost reps = exercise
+names, no sets/reps) are scheduled like any workout — they show only on the days
+the schedule has them — but HomeScreen renders them in the **DAILY QUESTS** panel
+(purple `#A970FF`), not TODAY'S TRAINING, and they count in the DAILY QUESTS chip.
+- **Tap = open the node, always (done or not).** No QuestGate, no Workout Mode.
+  `components/ImaginaryNode.js` shows title, full `purpose`, and the `exercises`
+  names (fetched only for imaginary ids), plus **EXECUTED** ("I did it" — marks the
+  override row `completed` via `toggleWorkout`, closes), **CLOSE**, and once done
+  **MARK UNDONE**. Home holds the open node by workout ID so it tracks the live flag.
+- **One type order everywhere.** `sortByBoardOrder` / `categoryRank` in
+  [lib/workouts.js](lib/workouts.js) (handstand · static · side · legs · untyped ·
+  dynamic · accessories · imaginary) sorts Home's TODAY'S TRAINING AND the Workouts
+  tab's day list + dots — change the order there, never per screen.
+- **Off the Workouts-tab board.** `WorkoutsScreen` drops them from the week cells
+  (dots + the day-done glow) and the selected day's list (`boardDayWorkouts`); the
+  EDIT DAY modal still uses the full `selectedDayWorkouts`, so they're scheduled
+  and removed there as before.
+- **The ShimmerFrame border is wrapped in `pointerEvents="none"`** — laid over the
+  card, it swallowed the CLOSE tap on web.
+- `workouts` state still holds the WHOLE day; the board splits it into
+  `missions` / `imaginaries` at render. Keep it that way — `materializeDay` needs
+  every id or ticking one would drop the others from the date.
 
 ## Weekly Accessories — REMOVED (2026-08-13)
 The off-program weekly-accessory list (`WeeklyAccessoriesScreen`) was **deleted** —
@@ -1937,3 +1997,22 @@ schema-related task without confirming DATABASE.md is up to date.
 Whenever you modify the things worth mentioned and are critical in the CLAUDE.md(Class & Quest System, Checkups, Design System, Folder Structure)
 you MUST update CLAUDE.md in the project root to reflect changes.
 Do this in the same task, not as a separate step.
+
+## Tutorials — the coach's video courses (2026-10-06)
+PROFILE → THE SYSTEM → **TUTORIAL** (no longer the guided tour; that stays behind
+`TUTORIAL_ENABLED` on HomeScreen only). Migration `migrations/20261006_tutorials.sql`
+— **must be run on the live Supabase**.
+- Tables: `tutorials` (title, description, order, `published`), `tutorial_videos`
+  (lessons: title, notes, clip, `orientation` portrait|landscape, duration, order),
+  `tutorial_progress` (player's own finished lessons). Drafts are admin-only via RLS.
+- Admin: AdminDashboard gold **TUTORIALS** bar → `AdminTutorialsScreen` (create,
+  reorder, draft/live) → `AdminTutorialEditScreen` (details, publish, multi-select
+  ＋ ADD VIDEOS, per-lesson rename/notes/VERTICAL·WIDE/reorder/preview/delete).
+- Player: `TutorialsScreen` (course cards + progress) → `TutorialScreen` (stage on
+  top shaped by the lesson's orientation — tall 9:16 capped at 62% of the screen,
+  or full-width 16:9 — then COMPLETE & NEXT and the lesson list).
+- Orientation is auto-read at upload (`inspectClip`) and coach-overridable; it is
+  STORED so the stage is the right shape before the clip loads.
+- Clips go to **Cloudinary** (`uploadVideoToCloudinary`, 100 MB cap), NOT Supabase:
+  Supabase's free plan rejects any file over 50 MB, and the coach's phone clips are
+  HEVC at ~70 MB for 3 min of 1080p. Cloudinary takes them and serves H.264.

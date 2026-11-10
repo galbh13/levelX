@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   View, Text, Image, StyleSheet, ScrollView, Pressable, ActivityIndicator,
 } from 'react-native';
@@ -12,9 +12,8 @@ import ScreenHeader from '../components/ScreenHeader';
 import { useTourTarget } from '../lib/tourTargets';
 import { fetchPlanStart, planProgress } from '../lib/fourWeekPlan';
 import { israelToday } from '../lib/israelDate';
-import { useTour } from '../context/TourContext';
-import { TUTORIAL_ENABLED } from '../constants/flags';
 import { uploadAvatar } from '../lib/profile';
+import { getCourses, fetchCourses, themeFor } from '../lib/systemCourses';
 
 // ─── PROFILE (player tab) ───────────────────────────────────────────────────
 // The tab was PERSONAL, then THE SYSTEM, and since 2026-09-04 it reads PROFILE.
@@ -51,11 +50,11 @@ import { uploadAvatar } from '../lib/profile';
 //        list reads as live nodes instead of one live node with three
 //        [coming soon...] boxes stacked under it.
 //
-//   THE SYSTEM list — what's behind the door, still all coming soon
-//     1. TUTORIAL (gold) — replays the guided walkthrough (components/GuidedTour),
-//        the same thing HomeScreen's TUTORIAL pill starts. Gated by
-//        TUTORIAL_ENABLED (constants/flags) — while the tour is switched off for
-//        release this node still SHOWS, locked, so the player knows it exists.
+//   THE SYSTEM list — what's behind the door
+//     1. TUTORIAL (gold) — LIVE since 2026-10-06: the coach's video courses
+//        (TutorialsScreen → TutorialScreen; authored from AdminDashboard →
+//        TUTORIALS). It no longer replays the guided walkthrough — that stays
+//        behind TUTORIAL_ENABLED on HomeScreen's pill only.
 //     2. COMMON LANGUAGE (jade) — the app's vocabulary in one place (LVL, class,
 //        prestige, quest, combo, the shapes). Last, because it is the thing you go
 //        LOOK something up in, not somewhere you start.
@@ -80,26 +79,18 @@ const BORDER = '#1a3a5c';           // panel edge
 //   • PLAYER CARD → ICE. The same near-white icy blue the Player Card screen
 //     itself is painted in (HunterStatusScreen's ACCENT), so the panel and the
 //     screen behind it are obviously the same object.
-//   • TUTORIAL    → GOLD. The tour's own 'gold' tone (GuidedTour's TONES.gold):
-//     a guide, warm against the two cold panels around it, and the one thing on
-//     this screen that talks rather than shows.
 //   • 4-WEEK PLAN → EMBER. The ONE warm colour on a screen of cold ones, because
 //     it is the one node addressed to this player personally. The colour alone
 //     carries it — an earlier cut added a SPECIAL MISSION tag over the title and
 //     it was noise: the row already reads as the odd one out.
 //   • THE SYSTEM  → PURPLE. Off the app's whole cold-blue chrome on purpose: it
 //     opens a different LAYER of the product, not another screen of this one.
-//   • COMMON LANGUAGE → JADE. The last colour that isn't already spoken for here,
-//     and far enough from the ice at the top that the four bars never read as one
-//     gradient running down the screen.
+//   • The courses INSIDE THE SYSTEM (TUTORIAL gold, ATHLETE = LAMBORGHINI red,
+//     …) wear the colour the coach picked for each (system_courses.color).
 const ICE       = '#CDF3FF';        // PLAYER CARD — bar, title, chevron
 const ICE_EDGE  = '#3d7f9e';        // its border — the ice one step down, so the box isn't a glare
-const GOLD      = '#FFD166';        // TUTORIAL — bar, title, chevron
-const GOLD_EDGE = '#5c4620';        // its border — gold dimmed, not a bright rim
 const PURPLE     = '#A970FF';       // THE SYSTEM — bar + title
 const PURPLE_EDGE = '#3d2a66';      // its border
-const JADE      = '#1FD79A';        // COMMON LANGUAGE — bar + title
-const JADE_EDGE = '#1d4a3d';        // its border
 const EMBER        = '#FF8A3D';     // 4-WEEK PLAN — bar, title, chevron
 const EMBER_EDGE   = '#5c3312';     // its border — ember dimmed, not a bright rim
 
@@ -125,13 +116,6 @@ export default function PersonalScreen({ navigation, route }) {
   // OWN tab registers it — the admin copy must not steal the tour's target.
   const tourSystemRef = useTourTarget('personal.system');
 
-  // Replaying the walkthrough from here. The tour drives the tabs itself, so it
-  // doesn't matter that we start it from PROFILE — it navigates to Home on its
-  // own first step. Hidden for the admin's copy: the admin reading a player's
-  // profile has no business launching that player's tutorial.
-  const { openTour } = useTour();
-  const tutorialLive = TUTORIAL_ENABLED && !adminView;
-
   // Which list the panels show: 'root' (PLAYER CARD · THE SYSTEM) or 'system'
   // (what sits behind THE SYSTEM). A plain state swap, NOT a route — the portrait
   // and the name above the list belong to both lists, and pushing a second screen
@@ -150,6 +134,8 @@ export default function PersonalScreen({ navigation, route }) {
   // before the coach has started it) there IS no active plan, and the node says
   // so and goes cold until the coach starts another one.
   const [planStartedOn, setPlanStartedOn] = useState(null);
+  // THE SYSTEM's courses (lib/systemCourses) — cached list first, then fresh.
+  const [courses, setCourses] = useState(getCourses);
   const [today] = useState(israelToday);
 
   const load = useCallback(async () => {
@@ -160,10 +146,12 @@ export default function PersonalScreen({ navigation, route }) {
         if (!user) { setLoading(false); return; }
         id = user.id;
       }
-      const [{ data: p }, planStart] = await Promise.all([
+      const [{ data: p }, planStart, list] = await Promise.all([
         supabase.from('profiles').select('full_name, avatar_url').eq('id', id).maybeSingle(),
         fetchPlanStart(id),
+        fetchCourses(),
       ]);
+      setCourses(list);
       setMe({ id, fullName: p?.full_name ?? null, avatarUrl: p?.avatar_url ?? null });
       setPlanStartedOn(planStart);
     } catch (e) {
@@ -184,7 +172,16 @@ export default function PersonalScreen({ navigation, route }) {
   // Coming back to the tab always lands on the ROOT list. Leaving the tab from
   // inside THE SYSTEM and returning to it later would otherwise drop the player
   // straight into the inner list with no memory of how they got there.
-  useFocusEffect(useCallback(() => { load(); return () => setSection('root'); }, [load]));
+  // EXCEPT when the blur is us opening a course: BACK from the course must land
+  // on THE SYSTEM again, so the player can pick the next course straight away.
+  const openingCourse = useRef(false);
+  useFocusEffect(useCallback(() => {
+    load();
+    return () => {
+      if (openingCourse.current) openingCourse.current = false;
+      else setSection('root');
+    };
+  }, [load]));
 
   async function pickAvatar() {
     if (!me?.id) return;
@@ -332,49 +329,36 @@ export default function PersonalScreen({ navigation, route }) {
                   </>
                 ) : (
                   <>
-                    {/* TUTORIAL (gold) — replays the guided walkthrough. Live it is
-                        a pressable node with a chevron, exactly like the Player
-                        Card; while TUTORIAL_ENABLED is off it wears the locked
-                        treatment in its own gold. */}
-                    {tutorialLive ? (
-                      <Pressable
-                        style={({ pressed }) => [styles.panel, styles.panelGold, pressed && styles.panelPressed]}
-                        onPress={openTour}
-                      >
-                        <View style={styles.panelHeader}>
-                          <View style={[styles.panelHeaderBar, styles.panelHeaderBarGold]} />
-                          <Text style={[styles.panelHeaderText, styles.panelHeaderTextGold, styles.panelHeaderFill]} numberOfLines={1}>
-                            TUTORIAL
-                          </Text>
-                          <Text style={[styles.panelArrow, styles.panelArrowGold]}>›</Text>
-                        </View>
-                      </Pressable>
-                    ) : (
-                      <View style={[styles.panel, styles.panelGold, styles.panelGoldLocked]}>
-                        <View style={styles.panelHeader}>
-                          <View style={[styles.panelHeaderBar, styles.panelHeaderBarGold]} />
-                          <Text style={[styles.panelHeaderText, styles.panelHeaderTextGold]} numberOfLines={1}>
-                            TUTORIAL
-                          </Text>
-                          <Text style={[styles.soon, styles.soonGold, styles.panelHeaderFill]} numberOfLines={1}>[coming soon...]</Text>
-                        </View>
-                      </View>
-                    )}
-
-                    {/* COMMON LANGUAGE (jade) — locked; the app's vocabulary.
-                        The words the System speaks — LVL, class, prestige, quest,
-                        combo, the shapes — in one place, so a player can look one
-                        up instead of guessing. Locked until the entries are
-                        written; same [coming soon...] treatment, its own jade. */}
-                    <View style={[styles.panel, styles.panelJade]}>
-                      <View style={styles.panelHeader}>
-                        <View style={[styles.panelHeaderBar, styles.panelHeaderBarJade]} />
-                        <Text style={[styles.panelHeaderText, styles.panelHeaderTextJade]} numberOfLines={1}>
-                          COMMON LANGUAGE
-                        </Text>
-                        <Text style={[styles.soon, styles.soonJade, styles.panelHeaderFill]} numberOfLines={1}>[coming soon...]</Text>
-                      </View>
-                    </View>
+                    {/* THE COURSES — one panel per row of `system_courses`
+                        (lib/systemCourses), in the coach's order and colour:
+                        TUTORIAL gold, ATHLETE = LAMBORGHINI red (was COMMON
+                        LANGUAGE until 2026-10-27), and whatever the coach adds
+                        from AdminDashboard → THE SYSTEM — no app update. Each
+                        opens that course's modules; the admin's copy opens the
+                        same library so the coach sees what the player sees. */}
+                    {courses.map(c => {
+                      const t = themeFor(c.color);
+                      const long = c.title.length > 14;
+                      return (
+                        <Pressable
+                          key={c.key}
+                          style={({ pressed }) => [styles.panel, { borderColor: t.edge, shadowColor: t.main, shadowOpacity: 0.18 }, pressed && styles.panelPressed]}
+                          onPress={() => { openingCourse.current = true; navigation.navigate('Tutorials', { section: c.key }); }}
+                        >
+                          <View style={styles.panelHeader}>
+                            <View style={[styles.panelHeaderBar, { backgroundColor: t.main, shadowColor: t.main, shadowOpacity: 0.7 }]} />
+                            <Text
+                              style={[styles.panelHeaderText, styles.panelHeaderFill, styles.courseTitle,
+                                { color: t.main, textShadowColor: t.rgba(0.3) }, long && styles.courseTitleLong]}
+                              numberOfLines={1}
+                            >
+                              {c.title.toUpperCase()}
+                            </Text>
+                            <Text style={[styles.panelArrow, { color: t.main }]}>›</Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
                   </>
                 )}
               </View>
@@ -448,7 +432,7 @@ const styles = StyleSheet.create({
 
   // A panel that GOES somewhere — same box, a chevron instead of a chip, and a
   // press state. The Player Card is the one of the four that opens a screen (the
-  // Tutorial joins it whenever TUTORIAL_ENABLED is flipped on).
+  // Tutorial opens the video courses).
   // It carries no blurb: the title and the chevron already say what it is.
   panelPressed: { opacity: 0.7 },
   panelArrow: { fontFamily: F.heading, fontSize: 26, color: ACCENT, marginTop: -4 },
@@ -463,32 +447,11 @@ const styles = StyleSheet.create({
   },
   panelArrowIce:      { color: ICE },
 
-  // ── TUTORIAL — the gold panel ──
-  // Warm between two cold panels, and one notch brighter than THE SYSTEM when
-  // it's live, because this one actually opens.
-  panelGold:           { borderColor: GOLD_EDGE, shadowColor: GOLD, shadowOpacity: 0.20 },
-  panelGoldLocked:     { shadowOpacity: 0.14 },   // dimmer while the tour is switched off
-  panelHeaderBarGold:  { backgroundColor: GOLD, shadowColor: GOLD },
-  panelHeaderTextGold: {
-    color: GOLD,
-    textShadowColor: 'rgba(255,209,102,0.32)',
-    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
-  },
-  panelArrowGold:      { color: GOLD },
-
-  // ── COMMON LANGUAGE — the jade panel ──
-  // Green-teal: the only warm-neutral left that isn't already spoken for, and far
-  // enough from the ice above it that the four bars never read as a gradient.
-  // Its title is the longest on the screen, so unlike the others it is allowed to
-  // SHRINK (and starts a size down) — otherwise it shoves [coming soon...] off
-  // the row on a narrow phone.
-  panelJade:           { borderColor: JADE_EDGE, shadowColor: JADE, shadowOpacity: 0.16 },
-  panelHeaderBarJade:  { backgroundColor: JADE, shadowColor: JADE, shadowOpacity: 0.7 },
-  panelHeaderTextJade: {
-    color: JADE, fontSize: 19, flexShrink: 1,
-    textShadowColor: 'rgba(31,215,154,0.30)',
-    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
-  },
+  // ── THE SYSTEM's courses — colour comes from each course's row ──
+  // A long title (ATHLETE = LAMBORGHINI) starts a size down and may shrink, or
+  // it shoves the chevron off the row on a narrow phone.
+  courseTitle: { textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12 },
+  courseTitleLong: { fontSize: 19, flexShrink: 1 },
 
   // ── 4-WEEK PLAN — the ember panel ──
   // The only warm node on the tab. Its glow is the strongest in the root list
@@ -531,7 +494,6 @@ const styles = StyleSheet.create({
   // when THE SYSTEM wore it; every node that still shows the chip overrides it
   // with its own tone below.
   soon: { fontFamily: F.bodyMed, fontSize: 13, color: '#6b52a3', letterSpacing: 1 },
-  soonGold: { color: '#8a6f3a' },   // the same muted chip, in the tutorial's gold
   soonJade: { color: '#3f7f68' },   // ditto, in the glossary's jade
 
   error: {

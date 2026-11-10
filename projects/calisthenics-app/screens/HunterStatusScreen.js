@@ -15,6 +15,8 @@ import {
   fetchPlayerNotes, savePlayerNotes, MAX_NOTE_CHARS,
   fetchPlayerStats, savePlayerStats, fetchStatHistory, STAT_BOUNDS,
 } from '../lib/profile';
+import { deleteOwnAccount } from '../lib/invites';
+import TypeDeleteModal from '../components/TypeDeleteModal';
 
 // Player Card accent — a bright, near-white icy blue. Really icy, so the card
 // reads as the identity anchor.
@@ -161,6 +163,10 @@ export default function HunterStatusScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null); // 'avatar' | 'signature' | null
   const [errorMsg, setErrorMsg] = useState('');
+  // DELETE ACCOUNT — own card only, never for the coach (the server refuses
+  // admins too; hiding it just keeps the button off a card it can't serve).
+  const [myRole, setMyRole] = useState(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   // Pager: 0 = identity (left), 1 = signature move (right). Land on identity.
   const [size, setSize] = useState(null);
@@ -176,7 +182,8 @@ export default function HunterStatusScreen({ navigation, route }) {
   // hasn't got yet can't take the whole card down with it.
   const [bio, setBio] = useState('');
   const [endGoal, setEndGoal] = useState('');
-  const [notesSaved, setNotesSaved] = useState({ bio: '', endGoal: '' });
+  const [identity, setIdentity] = useState('');
+  const [notesSaved, setNotesSaved] = useState({ bio: '', endGoal: '', identity: '' });
   const [editingNotes, setEditingNotes] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
 
@@ -222,6 +229,10 @@ export default function HunterStatusScreen({ navigation, route }) {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       setMeId(user?.id ?? null);
+      if (user?.id) {
+        supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+          .then(({ data: r }) => setMyRole(r?.role ?? null), () => {});
+      }
       const id = userId ?? user?.id;
       const [profile, notes, stats] = await Promise.all([
         fetchHunterProfile(id),
@@ -238,7 +249,7 @@ export default function HunterStatusScreen({ navigation, route }) {
       });
       // Never clobber a draft the player is in the middle of typing.
       setEditingNotes(e => {
-        if (!e) { setBio(notes.bio); setEndGoal(notes.endGoal); }
+        if (!e) { setBio(notes.bio); setEndGoal(notes.endGoal); setIdentity(notes.identity); }
         return e;
       });
     } catch (e) {
@@ -308,11 +319,12 @@ export default function HunterStatusScreen({ navigation, route }) {
     setSavingNotes(true);
     setErrorMsg('');
     try {
-      await savePlayerNotes(meId, { bio, endGoal });
-      const next = { bio: bio.trim(), endGoal: endGoal.trim() };
+      await savePlayerNotes(meId, { bio, endGoal, identity });
+      const next = { bio: bio.trim(), endGoal: endGoal.trim(), identity: identity.trim() };
       setNotesSaved(next);
       setBio(next.bio);
       setEndGoal(next.endGoal);
+      setIdentity(next.identity);
       setEditingNotes(false);
     } catch (e) {
       setErrorMsg(e.message ?? 'Could not save.');
@@ -323,6 +335,7 @@ export default function HunterStatusScreen({ navigation, route }) {
   function cancelNotes() {
     setBio(notesSaved.bio);
     setEndGoal(notesSaved.endGoal);
+    setIdentity(notesSaved.identity);
     setErrorMsg('');
     setEditingNotes(false);
   }
@@ -459,14 +472,14 @@ export default function HunterStatusScreen({ navigation, route }) {
       {/* PLAYER & GOALS — the player's own words, sitting on the card itself and
           directly above the signature move. Read-only when this is somebody
           else's card; on your own it flips to a form with EDIT. */}
-      {(isSelf || notesSaved.bio || notesSaved.endGoal) && (
+      {(isSelf || notesSaved.bio || notesSaved.endGoal || notesSaved.identity) && (
         <View style={styles.notes}>
           <View style={styles.notesHeader}>
             <View style={styles.notesBar} />
             <Text style={styles.notesTitle} numberOfLines={1}>PLAYER & GOALS</Text>
             {isSelf && !editingNotes && (
               <PillButton
-                label={notesSaved.bio || notesSaved.endGoal ? 'EDIT' : '＋ WRITE'}
+                label={notesSaved.bio || notesSaved.endGoal || notesSaved.identity ? 'EDIT' : '＋ WRITE'}
                 tone="ice"
                 size="sm"
                 onPress={() => setEditingNotes(true)}
@@ -493,6 +506,18 @@ export default function HunterStatusScreen({ navigation, route }) {
             value={endGoal}
             editing={editingNotes}
             onChangeText={setEndGoal}
+          />
+          <View style={styles.noteDivider} />
+          {/* IDENTITY — who the player IS (not what they want). Its own column,
+              because other features read it. */}
+          <NoteField
+            label="IDENTITY"
+            hint={isSelf
+              ? 'Who you are becoming. Say it as a fact — "I am an athlete who…"'
+              : 'Nothing written yet.'}
+            value={identity}
+            editing={editingNotes}
+            onChangeText={setIdentity}
           />
 
           {editingNotes && (
@@ -527,6 +552,14 @@ export default function HunterStatusScreen({ navigation, route }) {
         </View>
         <Text style={styles.swipeTeaserArrow}>‹</Text>
       </Pressable>
+
+      {/* DELETE ACCOUNT — the player closing their own account. Last, small and
+          red, behind the typed-DELETE confirm (App Store 5.1.1(v)). */}
+      {isSelf && myRole && myRole !== 'admin' && (
+        <Pressable style={styles.deleteAccount} onPress={() => setDeleteOpen(true)}>
+          <Text style={styles.deleteAccountText}>DELETE ACCOUNT</Text>
+        </Pressable>
+      )}
     </ScrollView>
   );
 
@@ -683,6 +716,18 @@ export default function HunterStatusScreen({ navigation, route }) {
             </View>
           </View>
         </Modal>
+
+        <TypeDeleteModal
+          visible={deleteOpen}
+          title="DELETE ACCOUNT"
+          body="Your account and everything in it — check-ups, workouts, clips, progress and payment history — will be gone for good. There is no undo."
+          onClose={() => setDeleteOpen(false)}
+          onConfirm={async () => {
+            // deleteOwnAccount signs out, which drops the app to the login
+            // screen and unmounts this one — nothing to navigate.
+            await deleteOwnAccount();
+          }}
+        />
       </View>
     </ScreenFrame>
   );
@@ -841,6 +886,23 @@ const styles = StyleSheet.create({
   swipeTeaserTitle: { fontFamily: F.heading, fontSize: 18, color: ACCENT, letterSpacing: 2 },
   swipeTeaserSub: { fontFamily: F.bodyMed, fontSize: 13, color: '#5a7a9a', letterSpacing: 0.4 },
   swipeTeaserArrow: { fontFamily: F.heading, fontSize: 34, color: ACCENT, marginTop: -4 },
+
+  deleteAccount: {
+    alignSelf: 'center',
+    marginTop: 28,
+    marginBottom: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 22,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,42,60,0.45)',
+  },
+  deleteAccountText: {
+    fontFamily: F.heading,
+    fontSize: 12,
+    color: C.alarmRed,
+    letterSpacing: 2.5,
+  },
 
   // ── Page 1 — signature move ──
   // The stage soaks up the leftover height; the actions row underneath keeps its

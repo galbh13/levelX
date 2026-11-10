@@ -7,8 +7,8 @@ import {
 import { supabase } from '../lib/supabase';
 import { useCoach } from '../context/CoachContext';
 import { computeLvl } from '../lib/computeLvl';
-import { materializeDay, isDateOverridden, dedupeOverrideRows } from '../lib/schedule';
-import { categoryMeta, categoryLabel, WORKOUT_CATEGORIES } from '../lib/workouts';
+import { materializeDay, markDayCleared, isDayMarker, isDateOverridden, dedupeOverrideRows } from '../lib/schedule';
+import { categoryMeta, categoryLabel, WORKOUT_CATEGORIES, sortByBoardOrder } from '../lib/workouts';
 import { F } from '../constants/fonts';
 import { useAppDimensions, NATIVE_SCALE } from '../constants/layout';
 
@@ -17,6 +17,9 @@ import { useAppDimensions, NATIVE_SCALE } from '../constants/layout';
 // strip and inside Workout Mode. Untyped/legacy rows return null = default ice.
 const accentFor = (category) =>
   categoryLabel(category) ? categoryMeta(category).color : null;
+// IMAGINARY workouts stay off the week board (dots, done glow, day list) —
+// they surface in DAILY QUESTS on Home. EDIT DAY still shows + edits them.
+const isImaginary = (w) => w?.category === 'imaginary';
 
 import ScreenFrame from '../components/ScreenFrame';
 import PillButton from '../components/PillButton';
@@ -370,7 +373,9 @@ export default function WorkoutsScreen({ navigation, route }) {
     const dayOverrides = overrideWorkouts.filter(o => o.specific_date === day.dateStr);
     if (dayOverrides.length > 0) {
       // Per-date override wins for this date (this is how a single day is edited).
+      // An emptied date's marker row wins too, and lists nothing.
       return dayOverrides
+        .filter(o => !isDayMarker(o))
         .map(o => {
           const w = workoutsById[o.workout_id];
           if (!w) return null;
@@ -419,6 +424,11 @@ export default function WorkoutsScreen({ navigation, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedDay, overrideWorkouts, templateRows, workoutsById, optimisticDays]
   );
+  const boardDayWorkouts = useMemo(
+    // Same type order as Home's TODAY'S TRAINING.
+    () => sortByBoardOrder(selectedDayWorkouts.filter(w => !isImaginary(w))),
+    [selectedDayWorkouts]
+  );
 
   const activeDailyIds = useMemo(() => new Set(dailyQuestIds), [dailyQuestIds]);
 
@@ -455,20 +465,22 @@ export default function WorkoutsScreen({ navigation, route }) {
 
   // ── Per-date materialization ───────────────────────────────────────────────
 
-  // Dates known to already have override rows. Mirrors overrideWorkouts, but is a
-  // synchronous ref so two edits queued on the same not-yet-materialized day (before
-  // any refetch lands) can't BOTH materialize it — materializeDay isn't idempotent.
-  const materializedRef = useRef(new Set());
-  useEffect(() => {
-    materializedRef.current = new Set(overrideWorkouts.map(o => o.specific_date));
-  }, [overrideWorkouts]);
-
   // Ensure a date has its own override rows (copying the weekday's skeleton in the
   // first time it's touched), so completion / edits can attach to that date.
-  async function ensureMaterialized(dateStr) {
-    if (materializedRef.current.has(dateStr) || isDateOverridden(dateStr, overrideWorkouts)) return;
-    materializedRef.current.add(dateStr);  // claim synchronously before the awaits
-    const tid = await resolveTargetId();
+  // Asks the DB, not screen state: state can be stale (the day was reset or
+  // edited on Home / another tab since this screen last fetched), and trusting it
+  // skipped the copy — the edit then landed on a day with no rows and the
+  // skeleton came straight back. Edits run one at a time (editChain), so the
+  // read always sees the previous edit's writes.
+  async function ensureMaterialized(dateStr, tid) {
+    const { data: onDate, error } = await supabase
+      .from('workout_override_workouts')
+      .select('id')
+      .eq('student_id', tid)
+      .eq('specific_date', dateStr)
+      .limit(1);
+    if (error) throw new Error(error.message);
+    if ((onDate ?? []).length) return;
     const dow = new Date(dateStr + 'T00:00:00').getDay();
     const ids = templateRows.filter(t => t.day_of_week === dow).map(t => t.workout_id);
     await materializeDay({ studentId: tid, coachId: tid, dateStr, templateWorkoutIds: ids });
@@ -513,7 +525,7 @@ export default function WorkoutsScreen({ navigation, route }) {
     const nextIds = current.includes(workoutId) ? current : [...current, workoutId];
     return runDayEdit(dateStr, nextIds, async () => {
       const tid = await resolveTargetId();
-      await ensureMaterialized(dateStr);  // copy skeleton first so siblings are kept
+      await ensureMaterialized(dateStr, tid);  // copy skeleton first so siblings are kept
       // ensureMaterialized may have JUST copied this very workout in from the
       // weekday skeleton, and the picker's "not already on this date" check ran
       // against the pre-materialize UI state. Inserting blind on top of that is
@@ -530,6 +542,14 @@ export default function WorkoutsScreen({ navigation, route }) {
         .from('workout_override_workouts')
         .insert({ student_id: tid, coach_id: tid, specific_date: dateStr, workout_id: workoutId });
       if (error) throw new Error(error.message);
+      // The day has a workout again — its "emptied" marker (if any) goes.
+      const { error: markErr } = await supabase
+        .from('workout_override_workouts')
+        .delete()
+        .eq('student_id', tid)
+        .eq('specific_date', dateStr)
+        .is('workout_id', null);
+      if (markErr) throw new Error(markErr.message);
     });
   }
 
@@ -538,7 +558,7 @@ export default function WorkoutsScreen({ navigation, route }) {
     return runDayEdit(day.dateStr, nextIds, async () => {
       const tid = await resolveTargetId();
       // Template-derived day: materialize first so removing one keeps the others.
-      if (!workout.overrideId) await ensureMaterialized(day.dateStr);
+      await ensureMaterialized(day.dateStr, tid);
       const { error } = await supabase
         .from('workout_override_workouts')
         .delete()
@@ -546,6 +566,9 @@ export default function WorkoutsScreen({ navigation, route }) {
         .eq('specific_date', day.dateStr)
         .eq('workout_id', workout.id);
       if (error) throw new Error(error.message);
+      // Removed the day's LAST workout → mark it empty, or "no rows" would put
+      // the weekly skeleton straight back on it.
+      await markDayCleared({ studentId: tid, coachId: tid, dateStr: day.dateStr });
     });
   }
 
@@ -716,7 +739,9 @@ export default function WorkoutsScreen({ navigation, route }) {
       <View style={[styles.calendarGrid, compact && styles.calendarGridCompact]}>
        <View ref={tourWeekRef} collapsable={false} style={styles.calendarRow}>
         {weekDays.map((day, i) => {
-          const dayWorkouts = getDayWorkouts(day);
+          // Imaginary workouts are left off the board (cells + day list) — they
+          // live in DAILY QUESTS on Home; EDIT DAY still lists and edits them.
+          const dayWorkouts = sortByBoardOrder(getDayWorkouts(day).filter(w => !isImaginary(w)));
           const isSelected  = day.dateStr === selectedDay?.dateStr;
           const isToday     = day.dateStr === TODAY_STR;
           // A workout day is done when every workout is completed. A REST day
@@ -818,7 +843,7 @@ export default function WorkoutsScreen({ navigation, route }) {
           style={styles.dayCardScroll}
           contentContainerStyle={[
             styles.dayCardBody,
-            (loading || selectedDayWorkouts.length === 0) && styles.dayCardBodyEmpty,
+            (loading || boardDayWorkouts.length === 0) && styles.dayCardBodyEmpty,
           ]}
           showsVerticalScrollIndicator={false}
         >
@@ -826,8 +851,8 @@ export default function WorkoutsScreen({ navigation, route }) {
           <View style={styles.restCard}>
             <ActivityIndicator color={SL.accent} size="large" />
           </View>
-        ) : selectedDayWorkouts.length > 0 ? (
-          selectedDayWorkouts.map(workout => {
+        ) : boardDayWorkouts.length > 0 ? (
+          boardDayWorkouts.map(workout => {
             const hasUnreadFeedback = workout.coachFeedback && !workout.feedbackIsRead;
             const tc        = accentFor(workout.category); // type glow, null when untyped
 

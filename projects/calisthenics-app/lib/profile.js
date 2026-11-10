@@ -13,7 +13,7 @@ import { DEFAULT_JOB } from './jobs';
 export const PROFILE_BUCKET   = 'profile-media';   // avatars only (Supabase Storage)
 export const MAX_AVATAR_MB    = 8;
 export const MAX_AVATAR_BYTES = MAX_AVATAR_MB * 1024 * 1024;
-export const MAX_SIGNATURE_MB    = 50;
+export const MAX_SIGNATURE_MB    = 100;
 export const MAX_SIGNATURE_BYTES = MAX_SIGNATURE_MB * 1024 * 1024;
 
 // ── Signature videos → Cloudinary (transcodes to H.264) ─────────────────────
@@ -158,7 +158,9 @@ export async function removeSignatureVideo(userId) {
 }
 
 // ── The player's own words (PROFILE tab) ────────────────────────────────────
-// `bio` + `end_goal` on `profiles` (migration 20260904_profile_bio_goal.sql).
+// `bio` + `end_goal` on `profiles` (migration 20260904_profile_bio_goal.sql),
+// plus `identity` (20261002_profile_identity.sql) — who the player IS. Other
+// features will read `identity`; keep it on this one read/save path.
 // Free text, written by the player on the PLAYER & GOALS node, read by nobody
 // else — nothing is derived from them.
 
@@ -170,25 +172,27 @@ export const MAX_NOTE_CHARS = 600;
 // them. Here a missing column just means "no notes yet" — the screen still
 // renders, and the save path reports the real error loudly.
 export async function fetchPlayerNotes(userId) {
-  if (!userId) return { bio: '', endGoal: '' };
+  const empty = { bio: '', endGoal: '', identity: '' };
+  if (!userId) return empty;
   const { data, error } = await supabase
-    .from('profiles').select('bio, end_goal').eq('id', userId).maybeSingle();
+    .from('profiles').select('bio, end_goal, identity').eq('id', userId).maybeSingle();
   if (error) {
     console.error('[profile] fetchPlayerNotes:', error.message);
-    return { bio: '', endGoal: '' };
+    return empty;
   }
-  return { bio: data?.bio ?? '', endGoal: data?.end_goal ?? '' };
+  return { bio: data?.bio ?? '', endGoal: data?.end_goal ?? '', identity: data?.identity ?? '' };
 }
 
 // Write them. `.select()` on the update is deliberate — PostgREST reports an
 // update that matched NO rows as a happy success, so without it a row hidden by
 // RLS looks exactly like a save that worked (same reasoning as savePlayerContact).
-export async function savePlayerNotes(userId, { bio, endGoal }) {
+export async function savePlayerNotes(userId, { bio, endGoal, identity }) {
   const { data, error } = await supabase
     .from('profiles')
     .update({
       bio:      (bio ?? '').trim().slice(0, MAX_NOTE_CHARS) || null,
       end_goal: (endGoal ?? '').trim().slice(0, MAX_NOTE_CHARS) || null,
+      identity: (identity ?? '').trim().slice(0, MAX_NOTE_CHARS) || null,
     })
     .eq('id', userId)
     .select('id');

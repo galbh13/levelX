@@ -29,10 +29,16 @@ import { playableVideoUrl } from '../lib/cloudinaryVideo';
 //     which is exactly the "I hear video before I'm even on the homepage" bug.
 //     Blur also pauses whatever is playing, so audio can't follow you to another
 //     tab.
+//
+// ── EVERY CLIP IS SILENT — ALWAYS, NO OPT-OUT ─────────────────────────────────
+// Clips are glanced at mid-set, usually with the player's own music
+// playing. A muted clip never asks the OS for audio focus, so Spotify & co. keep
+// playing underneath it. The page also re-mutes on any volume change, so the
+// native controls' speaker button can't bring the sound back.
 
 // Is the screen this player sits on the one being looked at? Safe outside a
 // navigator too (a bare, un-navigated screen) — there we simply say "yes".
-function useScreenFocused() {
+export function useScreenFocused() {
   const navigation = useContext(NavigationContext);
   const [focused, setFocused] = useState(() => navigation?.isFocused?.() ?? true);
 
@@ -89,11 +95,13 @@ function videoPage(url, preload, fit, radius) {
   video{width:100%;height:100%;display:block;object-fit:${fit};background:${C.lockedBg}}
 </style></head><body>
 <div class="frame">
-<video src="${attr(url)}" controls preload="${preload}" playsinline webkit-playsinline></video>
+<video src="${attr(url)}" controls preload="${preload}" playsinline webkit-playsinline muted></video>
 </div>
 <script>
 (function(){
   var v = document.querySelector('video');
+  v.muted = true; v.defaultMuted = true;
+  v.addEventListener('volumechange', function(){ if (!v.muted) v.muted = true; });
   function post(){
     if (!v.videoWidth || !v.videoHeight || !window.ReactNativeWebView) return;
     window.ReactNativeWebView.postMessage(JSON.stringify({ type:'ratio', ratio: v.videoWidth / v.videoHeight }));
@@ -136,9 +144,11 @@ const PAUSE_JS = `(function(){var v=document.querySelector('video');if(v)v.pause
 // FILLS the box, edges cropped). Callers that hand over a box shaped like the
 // clip want 'cover'; a fixed-height row in a list wants 'contain'.
 // `radius` — corner rounding, applied where it's actually safe (see videoPage).
+// `sound` — WEB ONLY, tutorials only: the one exception to "every clip is
+// silent" (lesson clips are narrated). Native tutorials use TutorialVideo.
 export default function VideoPlayer({
   url, width, height = 220, style, onRatio, preload = 'metadata',
-  fit = 'contain', radius = 12,
+  fit = 'contain', radius = 12, sound = false,
 }) {
   const focused = useScreenFocused();
   const webRef = useRef(null);
@@ -208,6 +218,8 @@ export default function VideoPlayer({
         controls
         preload={preload}
         playsInline
+        muted={!sound}
+        onVolumeChange={sound ? undefined : (e) => { if (!e.target.muted) e.target.muted = true; }}
         onError={webSrc !== url ? () => setWebSrc(url) : undefined}
         onLoadedMetadata={onRatio ? (e) => {
           const v = e.target;

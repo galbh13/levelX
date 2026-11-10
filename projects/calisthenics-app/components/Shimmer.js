@@ -19,7 +19,8 @@ import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 export const GOLD = ['#F9A825', '#FFB300', '#FFD700', '#FFEB3B', '#FFF176', '#FFC107'];
 // Cool ice blues → cyan → vivid blue, matching the app's accent family.
 export const BLUE = ['#4A9EBF', '#5AC8FA', '#0A84FF', '#00C7BE', '#64D2FF', '#7AA7FF'];
-
+// Jade greens → mint → teal, for the COMMON LANGUAGE screen (PersonalScreen's jade node).
+export const JADE = ['#12A877', '#1FD79A', '#3BE8B0', '#00C7A0', '#7CF5CB', '#19B98A'];
 // ── Shared clock (refcounted) ───────────────────────────────────────────────
 const clock = new Animated.Value(0);
 let clockLoop = null;
@@ -227,7 +228,9 @@ export function ShimmerText({
   };
 
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+    // flexShrink: inside a row parent this view would otherwise size to its
+    // content and never wrap — a long title ran past the card's edge.
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, minWidth: 0 }}>
       {tokens.map((token, ti) => {
         const start = cursor;
         cursor += token.length;

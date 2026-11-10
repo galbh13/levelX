@@ -10,16 +10,18 @@ import { computeLvl, computeClassMax } from '../lib/computeLvl';
 import { evaluatePrestige, prestigeStars } from '../lib/prestige';
 import { DEFAULT_JOB } from '../lib/jobs';
 import { israelToday } from '../lib/israelDate';
-import { materializeDay, dedupeOverrideRows } from '../lib/schedule';
-import { categoryLabel, categoryMeta } from '../lib/workouts';
+import { materializeDay, dedupeOverrideRows, isDayMarker } from '../lib/schedule';
+import { categoryLabel, categoryMeta, sortByBoardOrder } from '../lib/workouts';
 import { ShimmerText, ShimmerFill, GOLD } from '../components/Shimmer';
 import ScreenFrame, { FRAME_PAD } from '../components/ScreenFrame';
 import PopCheck from '../components/PopCheck';
 import ClearSweep from '../components/ClearSweep';
 import DoneAura from '../components/DoneAura';
 import QuestGate from '../components/QuestGate';
+import ImaginaryNode from '../components/ImaginaryNode';
+import AccountSwitchButton from '../components/AccountSwitchButton';
 import { hapticTap } from '../lib/haptics';
-import { chargeMs, playCharge } from '../lib/sfx';
+import { chargeMs, playCharge, playGate } from '../lib/sfx';
 import { CARD_W } from '../constants/layout';
 import { sessionKey, activeSessionKeys } from '../lib/workoutSession';
 import { useTourTarget } from '../lib/tourTargets';
@@ -37,6 +39,12 @@ import { TUTORIAL_ENABLED } from '../constants/flags';
 // violet window.) Untyped/legacy missions return null = the default theme.
 const accentFor = (category) =>
   categoryLabel(category) ? categoryMeta(category).color : null;
+
+
+// IMAGINARY workouts (mental rehearsal, ghost reps) are scheduled like any
+// workout but shown under DAILY QUESTS, in their purple: a tap marks them done
+// and opens their node (description + exercise names) — no Workout Mode.
+const isImaginary = (w) => w?.category === 'imaginary';
 
 // The live card's glow, rail and beacon used to be hard-coded ice blue (#8CE0FF);
 // every one of them is now derived from the mission's OWN type color (via the
@@ -82,6 +90,46 @@ const rankType = (text) => ({
   fontSize: RANK_SIZE[text.length] ?? 26,
   letterSpacing: text.length >= 3 ? 0 : 1,
 });
+
+// A DAILY QUESTS row, built from the TODAY'S TRAINING mission card (left rail,
+// heading font in capitals, same checkbox) so both panels read as one board.
+// The whole row is the tap target; `color` is ice for a plain daily quest and
+// the type color (purple) for an imaginary workout.
+function QuestRow({ title, done, color, onPress }) {
+  return (
+    <TouchableOpacity
+      style={[
+        styles.missionCard,
+        done && styles.missionCardDone,
+        done ? { borderColor: color, shadowColor: color } : { borderColor: color + '66', shadowColor: color },
+      ]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
+      <View style={[styles.missionAccent, { backgroundColor: color, shadowColor: color }]} />
+      <View style={styles.missionBody}>
+        <Text
+          style={[styles.missionTitle, { color }, done && styles.missionTitleDone]}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+        >
+          {(title ?? '').toUpperCase()}
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.missionCheckbox,
+          done ? [styles.missionCheckboxDone, { backgroundColor: color, borderColor: color, shadowColor: color }]
+               : { borderColor: color + '99' },
+        ]}
+      >
+        {done && <PopCheck><Text style={styles.missionCheckMark}>✓</Text></PopCheck>}
+      </View>
+      <DoneAura active={done} color={color} />
+      <ClearSweep done={done} color={color} />
+    </TouchableOpacity>
+  );
+}
 
 // A mission the player is CURRENTLY mid-session on (a live Workout Mode session
 // is saved on this device). It reads totally different from a normal mission
@@ -188,6 +236,8 @@ export default function HomeScreen({ navigation }) {
   const { tourOpen: showOnboarding, openTour } = useTour();
   // Mission tapped → the system's quest-alert window opens over Home.
   const [activeMission,  setActiveMission]  = useState(null);
+  // Id of the imaginary workout whose node (description + exercises) is open.
+  const [openImaginary,  setOpenImaginary]  = useState(null);
   // Keys of workouts with a saved (in-progress) Workout Mode session on this
   // device — so today's mission card switches to its live, animated state.
   const [inProgress,     setInProgress]     = useState(new Set());
@@ -398,8 +448,10 @@ export default function HomeScreen({ navigation }) {
       // paint the same mission twice on the board (one row live, one idle), and
       // ticking one left the other staring back. One row per workout, always.
       const overrides = dedupeOverrideRows(overridesRes.data ?? []);
+      // A date emptied on the Workouts tab carries only a marker row (no
+      // workout) — it still beats the skeleton, and lists nothing.
       const resolved = overrides.length > 0
-        ? overrides.map(o => ({ workout_id: o.workout_id, overrideId: o.id, completed: o.completed ?? false }))
+        ? overrides.filter(o => !isDayMarker(o)).map(o => ({ workout_id: o.workout_id, overrideId: o.id, completed: o.completed ?? false }))
         : (templateRes.data ?? []).map(t => ({ workout_id: t.workout_id, overrideId: null, completed: false }));
 
       if (resolved.length === 0) {
@@ -413,9 +465,23 @@ export default function HomeScreen({ navigation }) {
         .in('id', workoutIds);
 
       const workoutsById = Object.fromEntries((workoutRows ?? []).map(w => [w.id, w]));
-      const merged = resolved
+      // Board order by TYPE (shared with the Workouts tab): same types together.
+      const merged = sortByBoardOrder(resolved
         .map(r => ({ ...workoutsById[r.workout_id], overrideId: r.overrideId, completed: r.completed }))
-        .filter(w => w.id);
+        .filter(w => w.id));
+
+      // Imaginary workouts carry their exercise NAMES for the node (no sets/reps).
+      const imaginaryIds = merged.filter(isImaginary).map(w => w.id);
+      if (imaginaryIds.length) {
+        const { data: exRows } = await supabase
+          .from('exercises')
+          .select('id, workout_id, letter, name')
+          .in('workout_id', imaginaryIds)
+          .order('letter', { ascending: true });
+        for (const w of merged) {
+          if (isImaginary(w)) w.exercises = (exRows ?? []).filter(e => e.workout_id === w.id);
+        }
+      }
 
       setWorkouts(merged);
     } catch (e) {
@@ -533,13 +599,32 @@ export default function HomeScreen({ navigation }) {
   // cross-tab nested navigate desynced the pager and dropped us on the Workouts
   // list. It needs the dated workout (specific_date) to key the local session +
   // completion write. EXIT's goBack() pops back down to the tabs (on Home).
+  // The gate sound marks the way in. It fires HERE, on the tap, not on
+  // WorkoutMode's mount — a mount-fired sound re-rang on every remount mid-session.
+  // Imaginary row: a tap only OPENS its node (done or not). The node's own
+  // EXECUTED / MARK UNDONE buttons do the marking. Held by id so the node
+  // follows the live `completed` flag after a toggle/refetch.
+  function openImaginaryQuest(workout) {
+    setOpenImaginary(workout.id);
+  }
+  function setImaginaryDone(workout, done) {
+    if (!workout || !!workout.completed === done) return;
+    toggleWorkout(workout);
+  }
+
   function startWorkoutMode(workout) {
+    playGate();
     setActiveMission(null);
     navigation.navigate('WorkoutMode', { workout: { ...workout, specific_date: TODAY } });
   }
 
+  // `workouts` keeps the WHOLE day (materializeDay needs every id); the board
+  // splits it: training under TODAY'S TRAINING, imaginary under DAILY QUESTS.
+  const missions     = workouts.filter(w => !isImaginary(w));
+  const imaginaries  = workouts.filter(isImaginary);
+  const nodeWorkout  = openImaginary ? imaginaries.find(w => w.id === openImaginary) ?? null : null;
   const missionLive  = !!activeMission && inProgress.has(sessionKey(TODAY, activeMission.id));
-  const allDone      = workouts.length > 0 && workouts.every(w => w.completed);
+  const allDone      = missions.length > 0 && missions.every(w => w.completed);
   // The bar's right-hand label. It used to count down to maxLvl, which is the
   // wrong finish line: nothing happens at the class cap, while PRESTIGE fires at
   // `prestige_at` (90 of 110 on Handstand III) and is the thing the player is
@@ -553,8 +638,10 @@ export default function HomeScreen({ navigation }) {
   const nextLabel    = toPrestige > 0 ? `${toPrestige} TO PRESTIGE`
                      : toNext > 0     ? `${toNext} TO GO`
                      : 'MAXED';
-  const missionsDone = workouts.filter(w => w.completed).length;
-  const dqDone       = dailyQuests.filter(q => doneTodayIds.has(q.id)).length;
+  const missionsDone = missions.filter(w => w.completed).length;
+  const dqDone       = dailyQuests.filter(q => doneTodayIds.has(q.id)).length
+                     + imaginaries.filter(w => w.completed).length;
+  const dqTotal      = dailyQuests.length + imaginaries.length;
 
 
   // Split the class name ("CLASS II") into a kicker + the rank token, so the rank
@@ -597,16 +684,20 @@ export default function HomeScreen({ navigation }) {
           <View />
         )}
 
-        <TouchableOpacity
-          style={styles.signOutBtn}
-          activeOpacity={0.8}
-          onPress={() => supabase.auth.signOut()}
-        >
-          <View style={styles.powerIcon}>
-            <View style={styles.powerRing} />
-            <View style={styles.powerStem} />
-          </View>
-        </TouchableOpacity>
+        <View style={styles.topBarRight}>
+          {/* Coach's own player account only — one tap back to the admin. */}
+          <AccountSwitchButton target="admin" />
+          <TouchableOpacity
+            style={styles.signOutBtn}
+            activeOpacity={0.8}
+            onPress={() => supabase.auth.signOut()}
+          >
+            <View style={styles.powerIcon}>
+              <View style={styles.powerRing} />
+              <View style={styles.powerStem} />
+            </View>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* The full layout ALWAYS renders, so the card never collapses to a spinner
@@ -724,17 +815,17 @@ export default function HomeScreen({ navigation }) {
                 <Text style={[styles.panelHeaderText, d.panelHeaderText]} numberOfLines={2} ellipsizeMode="tail">
                   TODAY'S TRAINING
                 </Text>
-                {workouts.length > 0 && (
+                {missions.length > 0 && (
                   <View style={[styles.countChip, allDone && styles.countChipDone]}>
                     <Text style={[styles.countChipText, allDone && styles.countChipTextDone]}>
-                      {missionsDone}/{workouts.length}
+                      {missionsDone}/{missions.length}
                     </Text>
                   </View>
                 )}
               </View>
               <View style={styles.panelDivider} />
 
-              {workouts.length === 0 ? (
+              {missions.length === 0 ? (
                 showOnboarding ? (
                   // Tutorial-only demo mission: on a rest day there's no real card
                   // for the "Start a Workout" step to box, so during the walkthrough
@@ -755,7 +846,7 @@ export default function HomeScreen({ navigation }) {
                 )
               ) : (
                 <>
-                  {workouts.map((workout, mi) => {
+                  {missions.map((workout, mi) => {
                     // Mid-session today → swap in the live, animated card.
                     if (!workout.completed && inProgress.has(sessionKey(TODAY, workout.id))) {
                       return (
@@ -859,37 +950,39 @@ export default function HomeScreen({ navigation }) {
                 <Text style={[styles.panelHeaderText, d.panelHeaderText]} numberOfLines={2} ellipsizeMode="tail">
                   DAILY QUESTS
                 </Text>
-                {dailyQuests.length > 0 && (
-                  <View style={[styles.countChip, dqDone === dailyQuests.length && styles.countChipDone]}>
-                    <Text style={[styles.countChipText, dqDone === dailyQuests.length && styles.countChipTextDone]}>
-                      {dqDone}/{dailyQuests.length}
+                {dqTotal > 0 && (
+                  <View style={[styles.countChip, dqDone === dqTotal && styles.countChipDone]}>
+                    <Text style={[styles.countChipText, dqDone === dqTotal && styles.countChipTextDone]}>
+                      {dqDone}/{dqTotal}
                     </Text>
                   </View>
                 )}
               </View>
               <View style={styles.panelDivider} />
 
-              {dailyQuests.length > 0 ? (
-                dailyQuests.map(q => {
-                  const done = doneTodayIds.has(q.id);
-                  return (
-                    <TouchableOpacity
-                      key={q.id}
-                      style={[styles.dqCard, done && styles.dqCardDone]}
-                      onPress={() => toggleDailyQuest(q)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.dqTitle, done && styles.dqTitleDone]} numberOfLines={2}>
-                        {q.title}
-                      </Text>
-                      <View style={[styles.dqCheckbox, done && styles.dqCheckboxDone]}>
-                        {done && <PopCheck><Text style={styles.dqCheckMark}>✓</Text></PopCheck>}
-                      </View>
-                      <DoneAura active={done} color={SL.accent} />
-                      <ClearSweep done={done} color={SL.accent} />
-                    </TouchableOpacity>
-                  );
-                })
+              {dqTotal > 0 ? (
+                <>
+                {dailyQuests.map(q => (
+                  <QuestRow
+                    key={q.id}
+                    title={q.title}
+                    done={doneTodayIds.has(q.id)}
+                    color={SL.accent}
+                    onPress={() => toggleDailyQuest(q)}
+                  />
+                ))}
+                {/* Imaginary — only on days the schedule has it; purple;
+                    tap = its node (EXECUTED marks it done). */}
+                {imaginaries.map((w, ii) => (
+                  <QuestRow
+                    key={w.overrideId ?? `img-${w.id}-${ii}`}
+                    title={w.title}
+                    done={!!w.completed}
+                    color={accentFor(w.category)}
+                    onPress={() => openImaginaryQuest(w)}
+                  />
+                ))}
+                </>
               ) : (
                 <Text style={styles.emptyHint}>No daily quests yet.</Text>
               )}
@@ -914,6 +1007,16 @@ export default function HomeScreen({ navigation }) {
         live={missionLive}
         onEnter={() => startWorkoutMode(activeMission)}
         onClose={() => setActiveMission(null)}
+      />
+
+      {/* Imaginary node — the description + exercises, nothing to run. */}
+      <ImaginaryNode
+        visible={!!nodeWorkout}
+        workout={nodeWorkout}
+        accent={accentFor('imaginary')}
+        onClose={() => setOpenImaginary(null)}
+        onExecute={() => { setImaginaryDone(nodeWorkout, true); setOpenImaginary(null); }}
+        onUndo={() => setImaginaryDone(nodeWorkout, false)}
       />
 
       {/* The guided tour itself renders at the app root — see PlayerTour in
@@ -985,6 +1088,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 10,
   },
+  topBarRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   // Quiet ice-pill that reopens the walkthrough — help without stealing focus.
   // OUTLINE ONLY: no fill, and no `elevation` either — on Android elevation
   // paints a shaded plate behind the pill, which is what made these two read as
@@ -1519,64 +1623,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(74,158,191,0.6)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 6,
-  },
-
-  // ── Daily Quests ──────────────────────────────────────────────────────────
-
-  dqCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: SL.bg,
-    borderWidth: 1.5,
-    borderColor: SL.border,
-    borderRadius: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    marginBottom: 10,
-    overflow: 'hidden',   // keeps the ClearSweep bar inside the card's corners
-  },
-  dqCardDone: {
-    borderColor: SL.accent,
-    shadowColor: SL.accent,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-  },
-  // Matches missionCheckbox exactly — both boards tick the same way, on the right.
-  dqCheckbox: {
-    width: 20,
-    height: 20,
-    borderWidth: 1.5,
-    borderColor: SL.muted,
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dqCheckboxDone: {
-    backgroundColor: SL.accent,
-    borderColor: SL.accent,
-    shadowColor: SL.accent,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 8,
-  },
-  dqCheckMark: {
-    fontFamily: F.heading,
-    color: SL.bg,
-    fontSize: 15,
-  },
-  dqTitle: {
-    flex: 1,
-    fontFamily: F.bodyMed,
-    fontSize: 20,
-    lineHeight: 22,
-    color: SL.text,
-    letterSpacing: 0.3,
-  },
-  dqTitleDone: {
-    color: SL.muted,
-    textDecorationLine: 'line-through',
   },
 
 });

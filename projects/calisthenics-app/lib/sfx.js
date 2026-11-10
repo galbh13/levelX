@@ -189,4 +189,11 @@ function chargeStep(frac) {
 // How long the bar should take to fill for this much charge.
 export function chargeMs(frac) { return chargeStep(frac).ms; }
 
-export function playCharge(frac) { play(chargeStep(frac).key); }
+// Parked: the charge tally is muted for now (Home + Skills). The WAVs, the
+// ladder and the call sites all stay — flip this to true to bring it back.
+const CHARGE_SOUND_ON = false;
+
+export function playCharge(frac) {
+  if (!CHARGE_SOUND_ON) return;
+  play(chargeStep(frac).key);
+}

@@ -141,6 +141,7 @@ The central user table. One row per auth user.
 | `signature_video_path` | text | The clip's **Cloudinary `public_id`** (e.g. `signatures/abc123`). Legacy rows (pre-Cloudinary) instead hold a Supabase `profile-media` path (`<uid>/signature-…`). |
 | `bio` | text | **The player's own words on the PROFILE tab** — who they are as a player. Free text (client-capped at 600 chars), written by the player on the PLAYER & GOALS node; nothing is derived from it. `NULL` = not written yet. Added in `migrations/20260904_profile_bio_goal.sql`. |
 | `end_goal` | text | **The outcome the player is chasing**, same node and same rules as `bio`. Added in `migrations/20260904_profile_bio_goal.sql`. |
+| `identity` | text | **Who the player IS** — the identity they're training into, the third field on the Player Card's PLAYER & GOALS node (after END GOAL). Same rules as `bio` (player-written, 600-char cap, `NULL` = not written). Its own column because other features will read it — go through `fetchPlayerNotes`. Added in `migrations/20261002_profile_identity.sql` (applied to live 2026-10-02). |
 | `height_cm` | numeric(5,1) | **The player's height in cm**, typed on the Player Card's STATS node. Player-written and optional. Added in `migrations/20260920_profile_body_stats.sql`. |
 | `weight_kg` | numeric(5,1) | **The player's weight in kg**, same node and same rules as `height_cm`. Added in `migrations/20260920_profile_body_stats.sql`. |
 | `must_change_password` | boolean | **The invited player is still on the shared starter password.** `NOT NULL DEFAULT false`; set `true` for every account created by the `invite-player` edge function. While it's true, `App.js` renders `SetPasswordScreen` instead of the app (no skip, no navigator); setting a password clears it. Added in `migrations/20260825_invite_player.sql`. See "Player invites" below. |
@@ -280,7 +281,11 @@ self-contained progression: its own `classes` and, through them, its own
 `class_quests`. The original ladder is the `'static'` job (all-skills, Class
 I/II/III); every existing class and player defaults to it, so the change is
 transparent. The `'handstand'` job is optimized for leveling the handstand fast;
-it has three classes. **`Handstand III`** (`order_index 2`) has two main quests:
+it has four classes. **`Handstand IV`** (`order_index 3`, LVL 100) has one main
+quest, `chain = 'oahs'`: wall assisted → split (5 fingers hold / weight shifts) →
+3 fingers side support (convergence) → low support
+(`migrations/20261027_handstand_class4_oahs.sql`, which also creates the class).
+**`Handstand III`** (`order_index 2`) has two main quests:
 `chain = 'shapes'` — a faithful copy of the static Class III `hs_beginners` SIDE
 quest (COMBOS/STRADDLE/TUCK + MIXED convergence) retyped as `main` and renamed
 (`migrations/20260716_handstand_shapes_class3.sql`, which also creates the class);
@@ -343,6 +348,24 @@ More handstand content is added on top from there.
   = `'handstand'`; handstand is listed first so it leads the JOB switch).
 
 ---
+
+### `quest_videos`
+**The coach's explanation video for one quest** (2026-09-26,
+`migrations/20260926_quest_videos.sql`). A quest = `(class_id, chain)`, the same
+key QuestTreeScreen loads its nodes by, so one row serves every player in the class.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `class_id` | uuid | PK part, FK → `classes(id)` on delete cascade |
+| `chain` | text | PK part — the quest's chain slug, exactly as in `class_quests.chain` |
+| `video_url` | text | H.264 Cloudinary delivery URL |
+| `storage_path` | text | Cloudinary `public_id` |
+| `updated_at` | timestamptz | |
+
+RLS: any authenticated user can SELECT; `is_admin()` does everything else.
+UI: `components/QuestVideoButton.js` in the QuestTreeScreen header — players see
+**OPEN EXPLANATION VIDEO** only when a row exists; the admin (admin-as-coach view)
+always sees it and adds / replaces / removes from the popup. Lib: [lib/questVideos.js](lib/questVideos.js).
 
 ### `class_quests`
 Every quest node in the quest tree (both main and side quests) for every class.
@@ -528,7 +551,7 @@ Workout templates a player creates for themselves (`assigned_to` = `created_by` 
 | `assigned_to` | uuid | FK → `profiles(id)` — the student |
 | `created_by` | uuid | FK → `profiles(id)` — the author (= the player, same as `assigned_to`) |
 | `scheduled_date` | date | Original scheduled date (mostly legacy) |
-| `category` | text | **Workout type/label.** One of `'main'` / `'side'` / `'handstand'` / `'accessory'` / `'legs'` (mirrors `gallery_example_workouts.category`); `NULL` = untyped (legacy rows). CHECK `workouts_category_check`. Chosen in Create/Edit Workout, copied from the gallery row on elite import, and shown as a label on the My Workouts card. Added in `migrations/20260630_workout_category.sql`; `'handstand'` added in `migrations/20260716_handstand_category.sql`. |
+| `category` | text | **Workout type/label.** One of `'main'` / `'side'` / `'handstand'` / `'accessory'` / `'legs'` / `'imaginary'` / `'dynamic'` (mirrors `gallery_example_workouts.category`); `NULL` = untyped (legacy rows). CHECK `workouts_category_check`. Chosen in Create/Edit Workout, copied from the gallery row on elite import, and shown as a label on the My Workouts card. Added in `migrations/20260630_workout_category.sql`; `'handstand'` added in `migrations/20260716_handstand_category.sql`, `'imaginary'` (IMAGINARY) in `migrations/20261002_imaginary_category.sql`, `'dynamic'` (DYNAMIC) in `migrations/20261002_dynamic_category.sql`. |
 | `branches` | jsonb | **Workout fork.** `NULL` = no fork. Otherwise a 2-element array of `{ "key": "a"|"b", "label": "..." }` defining the two alternative endings (labels shown in Workout Mode's "choose your path" prompt). Lives on the workout — not the exercises — so an *empty* branch (the "end here" option) still has a name. Added in `supabase/migrations/20260613_workout_branching.sql`. |
 | `source_template_id` | uuid | **Where this copy came from.** FK → `gallery_example_workouts(id)` `ON DELETE SET NULL`; `NULL` = authored directly for the player (nothing to revert to). Stamped by `importGalleryWorkout()`. Deleting the library program leaves the player's copy intact, it just loses the ability to revert. Added in `migrations/20260830_workout_template_link.sql` (which also backfills it by unambiguous title match). |
 | `customized_at` | timestamptz | **Last time a coach edited this copy away from its template.** `NULL` = still matches the library version. Stamped by `WorkoutEditScreen`'s save; cleared by the revert. `source_template_id` + `customized_at` both set = My Workouts shows **RETURN TO NORMAL**. Same migration. |
@@ -641,7 +664,7 @@ also written by `materializeDay` when a template day is first completed/edited.
 |--------|------|-------|
 | `id` | uuid PK | |
 | `student_id` | uuid | FK → `profiles(id)` (the player) |
-| `workout_id` | uuid | FK → `workouts(id)` |
+| `workout_id` | uuid | FK → `workouts(id)`. Nullable — **NULL = the "emptied day" marker** (below) |
 | `specific_date` | date | The actual date this workout is scheduled |
 | `completed` | boolean | Player has marked this done |
 | `coach_feedback` | text | Legacy per-session note (unused since self-coach refactor) |
@@ -652,6 +675,14 @@ also written by `materializeDay` when a template day is first completed/edited.
 at most once (`migrations/20260901_override_workouts_unique_per_day.sql`, which
 also collapsed the duplicates that existed before it). Insert paths read the date
 first (`materializeDay`, ADD WORKOUT) so the index is a backstop, not the guard.
+
+**Emptied-day marker (2026-10-02, no schema change).** "No rows" means "follow
+the skeleton", so removing a date's LAST workout used to bring the skeleton
+straight back. EDIT DAY now leaves one row with `workout_id = NULL` on such a date
+(`markDayCleared` in lib/schedule.js): the date counts as overridden and lists
+nothing (REST DAY). ADD WORKOUT deletes the marker; RESET deletes it with the rest.
+Every reader skips it via `isDayMarker()`. Relies on the live column being
+nullable (it is; NULLs don't collide in the unique index).
 
 **Used by:** WorkoutsScreen (per-date overrides + completion), HomeScreen (today's
 missions), WorkoutDetailScreen.
@@ -1061,7 +1092,7 @@ Admin-authored example workout templates shown in the gallery's "Example Workout
 | `title` | text | Workout name, stored uppercase |
 | `description` | text | Optional one-liner describing the workout's goal |
 | `class_order` | integer | Legacy scalar target class: `0`=Class I, `1`=Class II, `2`=Class III. Now kept as the **minimum** of `class_orders` for ordering/back-compat; prefer `class_orders`. |
-| `category` | text | Gallery filter bucket: `'main'` (Main Quest), `'side'` (Side Quest), `'handstand'` (Handstand), `'accessory'` (Accessories), or `'legs'` (Legs). `NOT NULL DEFAULT 'main'`, CHECK-constrained. Added in `migrations/20260622_example_workout_category.sql` (existing rows backfilled to `'main'`); `'legs'` added in `20260628_legs_category.sql`, `'handstand'` in `20260716_handstand_category.sql`. The gallery's Example Workouts tab filters by class + this category. |
+| `category` | text | Gallery filter bucket: `'main'` (Static — labelled MAIN QUEST until 2026-10-02), `'side'` (Side Quest), `'handstand'` (Handstand), `'accessory'` (Accessories), `'legs'` (Legs), `'imaginary'` (Imaginary), or `'dynamic'` (Dynamic). `NOT NULL DEFAULT 'main'`, CHECK-constrained. Added in `migrations/20260622_example_workout_category.sql` (existing rows backfilled to `'main'`); `'legs'` added in `20260628_legs_category.sql`, `'handstand'` in `20260716_handstand_category.sql`, `'imaginary'` in `20261002_imaginary_category.sql`, `'dynamic'` in `20261002_dynamic_category.sql`. The gallery's Example Workouts tab filters by class + this category. |
 | `class_orders` | integer[] | Full set of class `order_index` values this workout targets (always ≥ 1). Added in migration `20260621_multi_target_class.sql`. |
 | `exercises` | jsonb | Array of `{name, variation, sets, reps, superset_group, branch}` objects (`notes` removed 2026-06-13; `variation`/`superset_group`/`branch` mirror the `exercises` table — see those rows, including `branch: 'merge'` for the post-fork common ending). |
 | `branches` | jsonb | **Workout fork** (same shape as `workouts.branches`): `NULL` = no fork, else 2-element array of `{key,label}`. Added in `supabase/migrations/20260613_example_workout_branching.sql`. |

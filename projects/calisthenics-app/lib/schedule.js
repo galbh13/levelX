@@ -10,6 +10,12 @@
 //
 // Resolution for a date: if any override rows exist for that exact date, use them;
 // otherwise fall back to the template rows for that weekday (as virtual entries).
+//
+// An EMPTIED date is the one case that can't be "no rows" — no rows means
+// "follow the skeleton", so removing a day's last workout used to bring the
+// skeleton straight back. Such a date carries a single MARKER row instead
+// (workout_id NULL): it makes the date count as overridden, and every reader
+// skips it when listing workouts. See markDayCleared / isDayMarker.
 
 import { supabase } from './supabase';
 
@@ -61,6 +67,7 @@ export function resolveDayWorkouts({ dateStr, dayOfWeek, overrideRows, templateR
   const dayOverrides = dedupeOverrideRows((overrideRows ?? []).filter(o => o.specific_date === dateStr));
   if (dayOverrides.length > 0) {
     return dayOverrides
+      .filter(o => !isDayMarker(o))
       .map(o => ({
         ...workoutsById[o.workout_id],
         overrideId:   o.id,
@@ -78,6 +85,31 @@ export function resolveDayWorkouts({ dateStr, dayOfWeek, overrideRows, templateR
       fromTemplate: true,
     }))
     .filter(w => w.id);
+}
+
+/** The "this date was edited down to nothing" row — never a workout. */
+export function isDayMarker(row) {
+  return row?.workout_id == null;
+}
+
+/**
+ * Leave a date deliberately EMPTY: once its last workout is removed, give it a
+ * marker row so it doesn't fall back to the weekly skeleton. No-op while the
+ * date still has a real workout or already carries a marker.
+ */
+export async function markDayCleared({ studentId, coachId, dateStr }) {
+  const { data: onDate, error: readErr } = await supabase
+    .from('workout_override_workouts')
+    .select('id')
+    .eq('student_id', studentId)
+    .eq('specific_date', dateStr)
+    .limit(1);
+  if (readErr) throw new Error(readErr.message);
+  if ((onDate ?? []).length) return;
+  const { error } = await supabase
+    .from('workout_override_workouts')
+    .insert({ student_id: studentId, coach_id: coachId, specific_date: dateStr, workout_id: null });
+  if (error) throw new Error(error.message);
 }
 
 /** True once a date has its own override rows (diverged from the skeleton). */

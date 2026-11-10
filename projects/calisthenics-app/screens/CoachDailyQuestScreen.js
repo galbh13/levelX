@@ -417,12 +417,14 @@ const styles = StyleSheet.create({
   },
   questRowDone: {
     borderColor: SL.accent,              // steady bright ice edge
-    backgroundColor: 'rgba(74,158,191,0.06)',
+    // OPAQUE (the ice tint pre-blended over panel2) and NO `elevation`: Android
+    // paints an elevation shadow under the view, and through a translucent
+    // background it showed as a black rectangle inside the cleared card.
+    backgroundColor: '#0c1828',
     shadowColor: SL.accent,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.55,
     shadowRadius: 16,
-    elevation: 10,
   },
   // pending-only left vertical accent stripe
   accentBar: {

@@ -84,6 +84,21 @@ export async function invitePlayer({ email, fullName, phone, birthday }) {
 }
 
 /**
+ * Send an EXISTING player the welcome email again — same mail, same starter
+ * password, nothing about the account changes. For "I never got the email".
+ * Resolves `{ ok, emailed, email }`; rejects with the server's message.
+ */
+export async function resendWelcomeEmail({ userId }) {
+  const { data, error } = await supabase.functions.invoke('invite-player', {
+    body: { resend_user_id: String(userId) },
+  });
+
+  if (error) throw await functionError(error);
+  if (data?.error) throw new Error(data.error);
+  return data ?? { ok: true, emailed: true };
+}
+
+/**
  * Delete a player's account, permanently. Admin-only, and enforced server-side —
  * the edge function re-checks the caller's role and refuses to touch the caller
  * or any other admin.
@@ -107,6 +122,23 @@ export async function deletePlayer({ userId }) {
 
   if (error) throw await functionError(error);
   if (data?.error) throw new Error(data.error);
+  return data ?? { ok: true };
+}
+
+/**
+ * Delete the SIGNED-IN player's own account — the Player Card's DELETE ACCOUNT.
+ * Same edge function and same cascade as deletePlayer, but the server takes the
+ * target from the caller's JWT, so this can only ever delete yourself. Refused
+ * for admins. Signs out afterwards: the session points at a user that is gone.
+ */
+export async function deleteOwnAccount() {
+  const { data, error } = await supabase.functions.invoke('delete-player', {
+    body: { self: true },
+  });
+
+  if (error) throw await functionError(error);
+  if (data?.error) throw new Error(data.error);
+  await supabase.auth.signOut().catch(() => {});
   return data ?? { ok: true };
 }
 

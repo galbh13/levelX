@@ -15,7 +15,8 @@ function getYouTubeEmbedUrl(url) {
   const shortsMatch = url.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]+)/);
   const watchMatch  = url.match(/[?&]v=([a-zA-Z0-9_-]+)/);
   const id = shortsMatch?.[1] || watchMatch?.[1];
-  return id ? `https://www.youtube.com/embed/${id}` : null;
+  // mute=1 — demos are silent, so the player's own music keeps playing.
+  return id ? `https://www.youtube.com/embed/${id}?mute=1` : null;
 }
 
 // Largest {w,h} for a given ratio that fits inside a box — no letterbox bars.

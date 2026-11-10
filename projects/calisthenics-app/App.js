@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Keyboard, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import {
   NavigationContainer, DefaultTheme, getFocusedRouteNameFromRoute, useNavigationContainerRef,
 } from '@react-navigation/native';
 import { C } from './constants/colors';
 import { NATIVE_SCALE as APP_NATIVE_SCALE, useAppInsets } from './constants/layout';
-import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
@@ -19,6 +19,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { F } from './constants/fonts';
 import { supabase } from './lib/supabase';
+import { rememberSession, clearSlots } from './lib/accountSwitch';
 import GuidedTour from './components/GuidedTour';
 import TourBoundary from './components/TourBoundary';
 import CrashBoundary from './components/CrashBoundary';
@@ -55,6 +56,11 @@ import AdminCheckupInboxScreen from './screens/AdminCheckupInboxScreen';
 import AdminBusinessScreen     from './screens/AdminBusinessScreen';
 import AdminPlansScreen        from './screens/AdminPlansScreen';
 import PlayerBillingScreen     from './screens/PlayerBillingScreen';
+import TutorialsScreen         from './screens/TutorialsScreen';
+import AdminSystemScreen       from './screens/AdminSystemScreen';
+import TutorialScreen          from './screens/TutorialScreen';
+import AdminTutorialsScreen    from './screens/AdminTutorialsScreen';
+import AdminTutorialEditScreen from './screens/AdminTutorialEditScreen';
 import { CoachProvider, useCoach } from './context/CoachContext';
 import { CheckupNotifyProvider, useCheckupNotify } from './context/CheckupNotifyContext';
 import { AdminNotifyProvider } from './context/AdminNotifyContext';
@@ -101,15 +107,37 @@ const WEB_ZOOM = 0.7;
 // layout off the SAME canvas this scales (see useAppDimensions there).
 const NATIVE_SCALE = APP_NATIVE_SCALE;
 
+// The keyboard used to cover whatever you were typing into. With edgeToEdge on
+// (app.json), Android no longer shrinks the window when the keyboard opens — it
+// just paints over the bottom of the app. So we shrink the canvas ourselves:
+// every screen lives inside ScaledRoot, so ending the canvas at the keyboard's
+// top edge lifts the card above it on EVERY screen, and the card's ScrollView
+// keeps the focused field in view. Android only — the iOS screens already use
+// KeyboardAvoidingView behavior="padding" and would be pushed up twice.
+// RN reports the keyboard height WITHOUT the nav bar beneath it, but the
+// edge-to-edge window extends under that bar, so the bottom inset is added back.
+function useKeyboardOverlap() {
+  const [overlap, setOverlap] = useState(0);
+  const navBar = useSafeAreaInsets().bottom;
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setOverlap(e?.endCoordinates?.height || 0));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setOverlap(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return overlap > 0 ? overlap + navBar : 0;
+}
+
 function ScaledRoot({ children }) {
   const { width, height } = useWindowDimensions();
+  const keyboard = useKeyboardOverlap();
   if (Platform.OS === 'web') return children;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, overflow: 'hidden' }}>
       <View
         style={{
           width: width / NATIVE_SCALE,
-          height: height / NATIVE_SCALE,
+          height: Math.max(0, height - keyboard) / NATIVE_SCALE,
           transform: [{ scale: NATIVE_SCALE }],
           transformOrigin: 'top left',
         }}
@@ -447,6 +475,9 @@ function PersonalNavigator() {
       {/* The coach's 4-week runway, read-only here. The SAME screen is registered
           on the admin stack below, where it becomes the editor. */}
       <PersonalStack.Screen name="FourWeekPlan" component={FourWeekPlanScreen} />
+      {/* THE SYSTEM → TUTORIAL: the coach's video courses (lib/tutorials.js). */}
+      <PersonalStack.Screen name="Tutorials"    component={TutorialsScreen} />
+      <PersonalStack.Screen name="Tutorial"     component={TutorialScreen} />
     </PersonalStack.Navigator>
   );
 }
@@ -488,6 +519,13 @@ function AdminNavigator() {
         <AdminStack.Screen name="Business"          component={AdminBusinessScreen} />
         <AdminStack.Screen name="BillingPlans"      component={AdminPlansScreen} />
         <AdminStack.Screen name="PlayerBilling"     component={PlayerBillingScreen} />
+        {/* Tutorials — the coach authors the courses here; Tutorials/Tutorial are
+            the player's own screens, registered so the admin can preview them. */}
+        <AdminStack.Screen name="AdminTutorials"    component={AdminTutorialsScreen} />
+        <AdminStack.Screen name="AdminTutorialEdit" component={AdminTutorialEditScreen} />
+        <AdminStack.Screen name="Tutorials"         component={TutorialsScreen} />
+        <AdminStack.Screen name="Tutorial"          component={TutorialScreen} />
+        <AdminStack.Screen name="AdminSystem"       component={AdminSystemScreen} />
       </AdminStack.Navigator>
       </AdminNotifyProvider>
     </CoachProvider>
@@ -688,6 +726,11 @@ export default function App() {
   // A player the coach has invited but not yet placed in a class. The tab app
   // has nothing to show them, so they wait on NotAssignedScreen instead.
   const [unassigned, setUnassigned] = useState(false);
+  // Whose role/placement the state above describes. The one-tap admin⇄player
+  // switch (lib/accountSwitch) swaps users with no SIGNED_OUT in between, so a
+  // user change must drop the old role first — otherwise the admin navigator
+  // would mount for a moment on top of the player's session.
+  const roleUserRef = useRef(null);
   // The THE SYSTEM title sequence — plays once per cold start, over everything.
   const [introDone, setIntroDone] = useState(false);
 
@@ -709,7 +752,7 @@ export default function App() {
     supabase.auth.getSession()
       .then(({ data: { session } }) => {
         setSession(session);
-        if (session) { armHoloEntry(); fetchRole(session.user.id); } // play build on app open
+        if (session) { armHoloEntry(); fetchRole(session.user.id, session); } // play build on app open
       })
       .catch(() => setSession(null)); // a storage/auth hiccup must not hang the splash forever
 
@@ -723,17 +766,26 @@ export default function App() {
       setSession(session);
       if (session) {
         if (event === 'SIGNED_IN') armHoloEntry();   // play build right after login
-        fetchRole(session.user.id);
+        if (roleUserRef.current && roleUserRef.current !== session.user.id) {
+          setRole(null);
+          setMustChangePw(false);
+          setUnassigned(false);
+        }
+        roleUserRef.current = session.user.id;
+        fetchRole(session.user.id, session);
       } else {
+        roleUserRef.current = null;
         setRole(null);
         setMustChangePw(false);
+        // A real sign-out means "leave this device" — forget the switch tokens too.
+        if (event === 'SIGNED_OUT') clearSlots();
       }
     });
 
     return () => { clearTimeout(sessionFallback); subscription.unsubscribe(); };
   }, []);
 
-  async function fetchRole(userId) {
+  async function fetchRole(userId, authSession) {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -753,6 +805,8 @@ export default function App() {
       }
 
       setRole(data?.role ?? 'player');
+      // Keep the admin / own-player tokens current for the one-tap switch.
+      if (authSession) rememberSession(authSession, data?.role ?? 'player');
     } catch {
       setRole('player'); // a failed role lookup defaults to player rather than bricking startup
     }

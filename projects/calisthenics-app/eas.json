@@ -13,10 +13,21 @@
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "ios": {
+        "credentialsSource": "local"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6829389028",
+        "appleTeamId": "3PF3HT7YSA",
+        "ascApiKeyPath": "C:/Users/Admin/.appstore/AuthKey_5VNS43QBR5.p8",
+        "ascApiKeyId": "5VNS43QBR5",
+        "ascApiKeyIssuerId": "1ad7e290-40b6-46b3-8cc9-65bbd66bc039"
+      }
+    }
   }
 }

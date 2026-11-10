@@ -39,8 +39,12 @@
 // mainQuests shapes:
 //   • 'all'                              — every main quest in the class
 //   • { chains: ['handstand'],           — every main quest in each listed chain
-//       nodes:  [{ chain, name }, …] }     PLUS each specific named node
-// Either `chains` or `nodes` may be omitted.
+//       nodes:  [{ chain, name }, …],      PLUS each specific named node
+//       tips:   ['push', 'pull'] }         PLUS the branch TIPS of each listed
+//                                          chain (nodes nothing else in the chain
+//                                          builds on), found structurally so the
+//                                          live node names never need hardcoding
+// Any of `chains` / `nodes` / `tips` may be omitted.
 //
 // A node may carry `secret: true` when it points at a HIDDEN challenge
 // (`class_quests.is_hidden`, see lib/hiddenQuests.js). The requirement still
@@ -52,9 +56,12 @@ import { isUpgradeChain } from './questUpgrades';
 export const PRESTIGE_REQUIREMENTS = {
   // ── 'static' job — the original all-skills ladder (Class I / II / III) ──────
   static: {
-    // Class I → Class II
+    // Class I → Class II: only the branch tips of PUSH and PULL gate prestige
+    // (a tip is gated by every node beneath it, so it stands for its branch) —
+    // that keeps the gold PRESTIGE REQUIRED frame on the last two nodes of each
+    // tree instead of on every node.
     0: {
-      mainQuests: 'all',
+      mainQuests: { tips: ['push', 'pull'] },
       requireTier2Side: true,
     },
 
@@ -207,6 +214,17 @@ function findSideNode(quests, chain, name) {
   );
 }
 
+/**
+ * The branch TIPS of a main chain: its main-facing nodes that no other node in
+ * the chain lists as a prerequisite. Hidden challenges are skipped — they sit
+ * on top of the tips and would otherwise replace them.
+ */
+function chainTips(quests, chain) {
+  const nodes = quests.filter(q => isMainFacing(q) && !q.is_hidden && norm(q.chain) === norm(chain));
+  const built = new Set(nodes.flatMap(q => q.prerequisites ?? []));
+  return nodes.filter(q => !built.has(q.id));
+}
+
 // ─── Tier-2 side chains (structural) ────────────────────────────────────────
 // A side chain is Tier 2 when any of its quests is gated by a prerequisite that
 // lives in a DIFFERENT chain (the cross-chain convergence gate). Mirrors the
@@ -261,6 +279,9 @@ export function requiredMainQuestIds(orderIndex, quests, job = 'static') {
       if (isMainFacing(q) && norm(q.chain) === norm(chain)) ids.add(q.id);
     });
   });
+  (spec.tips ?? []).forEach(chain => {
+    chainTips(quests, chain).forEach(q => ids.add(q.id));
+  });
   (spec.nodes ?? []).forEach(({ chain, name, secret }) => {
     // A `secret` node keeps the look it earned: a revealed hidden challenge
     // wears the gold HIDDEN CHALLENGE plaque, and repainting it as a CLASS GATE
@@ -309,6 +330,12 @@ function checkMainQuests(spec, quests, completedIds) {
       const group = mainQuestsInChain(quests, chain);
       required.push(...group);
       items.push(groupItem(`All ${prettyChain(chain)} quests`, group, completedIds));
+    });
+    (spec.tips ?? []).forEach(chain => {
+      chainTips(quests, chain).forEach(q => {
+        required.push(q);
+        items.push({ label: q.name, ok: completedIds.has(q.id), detail: '', remaining: [] });
+      });
     });
     (spec.nodes ?? []).forEach(({ chain, name, secret }) => {
       const match = findNode(quests, chain, name);

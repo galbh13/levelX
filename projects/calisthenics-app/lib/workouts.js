@@ -5,11 +5,13 @@ import { normName } from './exerciseGuide';
 // Edit Workout, the My Workouts label, and the Accessories picker. Mirrors
 // gallery_example_workouts.category. Each carries its signature glow `color`.
 export const WORKOUT_CATEGORIES = [
-  { k: 'main',      l: 'MAIN QUEST',  color: '#4A9EBF' }, // ice
-  { k: 'side',      l: 'SIDE QUEST',  color: '#A98BE0' }, // violet
-  { k: 'handstand', l: 'HANDSTAND',   color: '#E27BA6' }, // rose
+  { k: 'main',      l: 'STATIC',      color: '#4A9EBF' }, // ice
+  { k: 'side',      l: 'SIDE QUEST',  color: '#4A9EBF' }, // ice
+  { k: 'handstand', l: 'HANDSTAND',   color: '#4A9EBF' }, // ice
   { k: 'accessory', l: 'ACCESSORIES', color: '#D9B65A' }, // gold
-  { k: 'legs',      l: 'LEGS',        color: '#5FC79A' }, // green
+  { k: 'legs',      l: 'LEGS',        color: '#4A9EBF' }, // ice
+  { k: 'imaginary', l: 'IMAGINARY',   color: '#A970FF' }, // purple (THE SYSTEM)
+  { k: 'dynamic',   l: 'DYNAMIC',     color: '#FF4D4D' }, // red
 ];
 
 // Catch-all for legacy / untyped workouts.
@@ -18,6 +20,22 @@ export const UNTYPED_CATEGORY = { k: '__none', l: 'UNTYPED', color: '#5a7794' };
 // Full meta ({k,l,color}) for a stored category value — falls back to UNTYPED.
 export function categoryMeta(cat) {
   return WORKOUT_CATEGORIES.find(c => c.k === cat) ?? UNTYPED_CATEGORY;
+}
+
+// The ONE board order by type — Home's TODAY'S TRAINING and the Workouts tab's
+// day list both sort by it, so same-type workouts sit together, in the same
+// order, on both. Untyped rides with the training; accessories, then imaginary
+// close the list.
+// The ice types sit together, then the red dynamic, then gold, then purple.
+const BOARD_ORDER = ['handstand', 'main', 'side', 'legs', null, 'dynamic', 'accessory', 'imaginary'];
+const UNTYPED_RANK = BOARD_ORDER.indexOf(null);
+export function categoryRank(cat) {
+  const i = BOARD_ORDER.indexOf(cat ?? null);
+  return i === -1 ? UNTYPED_RANK : i;
+}
+// Stable sort of workouts (anything with `.category`) into board order.
+export function sortByBoardOrder(list) {
+  return [...list].sort((a, b) => categoryRank(a?.category) - categoryRank(b?.category));
 }
 
 // Human label for a stored category value (null/unknown → null = no label).
@@ -33,9 +51,12 @@ export function categoryLabel(cat) {
 // dropping it degrades gracefully instead of failing the whole save.
 export async function insertExercises(rows) {
   let { error } = await supabase.from('exercises').insert(rows);
-  if (error && /gallery_id/.test(error.message ?? '')) {
-    const stripped = rows.map(({ gallery_id, ...rest }) => rest);
-    ({ error } = await supabase.from('exercises').insert(stripped));
+  // Same for `rest` (20261010 migration) — strip whichever column the live
+  // schema is missing and retry, up to once per column.
+  for (const col of ['gallery_id', 'rest']) {
+    if (!error || !new RegExp(col).test(error.message ?? '')) continue;
+    rows = rows.map(({ [col]: _drop, ...keep }) => keep);
+    ({ error } = await supabase.from('exercises').insert(rows));
   }
   return { error };
 }
@@ -327,6 +348,7 @@ function templateExerciseRows(template, workoutId) {
     variation:      e.variation ?? null,
     sets:           String(e.sets ?? '').trim(),
     reps:           e.reps ?? '',
+    rest:           e.rest?.trim() || null,
     notes:          e.notes ?? '',
     superset_group: e.superset_group ?? null,
     branch:         e.branch ?? null,
@@ -449,8 +471,21 @@ export async function revertWorkoutToTemplate(workout) {
 export const ACCUM_TOKEN     = '???';
 export const MAX_ACCUM_SETS  = 12;
 
+// REST between sets is free text the coach sets per exercise. Bare numbers read
+// as seconds ("90" → "90 SEC", "60-90" → "60-90 SEC"); anything else is shown as
+// typed ("2 min"). Left empty, the exercise rests its workout's default:
+// 30 sec for ACCESSORIES, 60-90 sec for everything else.
+export function defaultRest(category) {
+  return category === 'accessory' ? '30' : '60-90';
+}
+export function restLabel(rest, category) {
+  const s = String(rest ?? '').trim() || defaultRest(category);
+  return (/^\d+(\s*[-–]\s*\d+)?$/.test(s) ? `${s} sec` : s).toUpperCase();
+}
+
 // One, two or three question marks all read as accumulate — "?" is what a
 // player types on a phone keyboard, "???" is what the coach means.
+
 export function isAccumulate(sets) {
   return /^\?{1,3}$/.test(String(sets ?? '').trim());
 }

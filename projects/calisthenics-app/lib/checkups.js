@@ -10,7 +10,7 @@ import { isCloudinaryPath } from './cloudinaryVideo';
 // stays for the clips uploaded before that, whose storage_path still points here.
 export const CHECKUP_BUCKET  = 'checkup-videos';
 export const CHECKUP_TTL_DAYS = 14;                    // purged this long after creation
-export const MAX_VIDEO_MB     = 50;
+export const MAX_VIDEO_MB     = 100;
 export const MAX_VIDEO_BYTES  = MAX_VIDEO_MB * 1024 * 1024;
 
 // Only LEGACY rows hold a bucket path; a Cloudinary public_id must never be

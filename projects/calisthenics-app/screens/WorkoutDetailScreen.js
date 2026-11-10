@@ -12,7 +12,7 @@ import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
 import CoachText, { parseCoachText } from '../components/CoachText';
 import { buildGalleryIndex, resolveGuide } from '../lib/exerciseGuide';
-import { categoryLabel, templateExercisePreview, isAccumulate, accumTarget } from '../lib/workouts';
+import { categoryLabel, templateExercisePreview, isAccumulate, accumTarget, restLabel } from '../lib/workouts';
 
 
 // Session-lifetime cache of everything the screen fetches, keyed by workout id.
@@ -242,6 +242,7 @@ export default function WorkoutDetailScreen({ route, navigation }) {
               ) : null}
             </>
           )}
+          <View style={styles.metaChip}><Text style={styles.metaChipText}>⏱ {restLabel(ex.rest, workout?.category)} REST</Text></View>
         </View>
         {ex.notes ? <CoachText text={ex.notes} style={styles.exNotes} /> : null}
         {ex.youtube_url ? (
@@ -288,7 +289,7 @@ export default function WorkoutDetailScreen({ route, navigation }) {
           {/* Common (trunk) exercises — done by everyone, single column */}
           {trunk.map(ex => renderExercise(ex))}
 
-          {exercises.length === 0 && (
+          {exercises.length === 0 && !workoutPurpose && (
             <Text style={styles.emptyText}>NO EXERCISES ADDED YET</Text>
           )}
 

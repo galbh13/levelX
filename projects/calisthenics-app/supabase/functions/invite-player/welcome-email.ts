@@ -147,7 +147,12 @@ export function buildWelcomeEmail(input: WelcomeEmailInput) {
 
   // Only the subject line uses the name now. The body doesn't greet them: they
   // have already spoken to the coach, so a "Hi <name>," reads like a mailshot.
-  const firstNameRaw = fullName.trim().split(/\s+/)[0] || fullName.trim();
+  // iPhone early access is a TestFlight invite, which only opens inside Apple's
+  // TestFlight app — say so, or the link lands on a page that asks for it.
+  const isTestFlight = /testflight\.apple\.com/.test(iosUrl);
+  const testFlightNote = 'iPhone: install Apple\'s free TestFlight app first, then open the iPhone link.';
+
+  const firstNameRaw =fullName.trim().split(/\s+/)[0] || fullName.trim();
 
   const subject = `${firstNameRaw}, welcome aboard — your access to The System`;
 
@@ -185,7 +190,8 @@ export function buildWelcomeEmail(input: WelcomeEmailInput) {
     rule('DOWNLOAD THE APP'),
     '',
     `  Android, Google Play:  ${playUrl || 'coming soon'}`,
-    `  iPhone, App Store:     ${iosUrl || 'coming soon'}`,
+    `  iPhone, TestFlight:    ${iosUrl || 'coming soon'}`,
+    ...(isTestFlight ? [`  ${testFlightNote}`] : []),
     '',
     ...(whatsappGroups.length ? [
       rule('OUR COMMUNITIES'),
@@ -298,6 +304,9 @@ export function buildWelcomeEmail(input: WelcomeEmailInput) {
 
           ${sectionLabel('DOWNLOAD THE APP')}
           ${storeHtml}
+          ${isTestFlight
+            ? `<div style="font-family:${FONT};color:${DIM};font-size:15px;line-height:1.65;text-align:center;padding:14px 0 0;">${escapeHtml(testFlightNote)}</div>`
+            : ''}
           ${gap(30)}
 
           <!-- Community -->

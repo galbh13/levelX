@@ -9,6 +9,10 @@
 //      confirmed, so they can log in immediately — no click-to-verify step),
 //   3. emails them their credentials from the business Gmail over SMTP.
 //
+// Called with `{ resend_user_id }` instead, it skips the account steps and just
+// sends an EXISTING player the same welcome mail again (PlayerAdminScreen →
+// RESEND WELCOME EMAIL) — for the player who says "I never got it".
+//
 // The service-role key and the Gmail app password live ONLY here, as Supabase
 // function secrets. They must never reach the app bundle — the app ships the
 // anon key (lib/supabase.js) and nothing else.
@@ -20,7 +24,11 @@
 // Deploy + secrets: see supabase/functions/README.md.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+// nodemailer, not denomailer: denomailer (unmaintained since 2022) resolved
+// `send()` as success for mails that never arrived — three players never got
+// theirs while the admin was told "sent". nodemailer waits for Gmail's own
+// reply and reports per-recipient `accepted` / `rejected`, which we check.
+import nodemailer from 'npm:nodemailer@6.9.16';
 import { buildWelcomeEmail } from './welcome-email.ts';
 
 // The starter password every invited player receives. Deliberately shared and
@@ -34,16 +42,15 @@ const GMAIL_APP_PASSWORD = Deno.env.get('GMAIL_APP_PASSWORD') ?? '';
 const FROM_NAME = Deno.env.get('MAIL_FROM_NAME') ?? 'The Handstand System';
 
 // ── The store links ──────────────────────────────────────────────────────────
-// The app is going to Google Play and the App Store. Neither listing exists yet,
-// so both are UNSET, and the mail renders each as a dead "SOON" chip rather than
-// a link that 404s. The browser link (APP_URL) is the real way in until then.
-//
-// When a listing goes live, set the secret and redeploy; nothing else changes:
-//   npx supabase secrets set PLAY_URL=https://play.google.com/store/apps/details?id=com.levelx.app
+// EARLY ACCESS (2026-11-10): Android is the Google Play early-access listing,
+// iPhone is a TestFlight public invite (not the App Store yet — the mail tells
+// iPhone users to install TestFlight first). Baked in as defaults so they work
+// with no secret set; a PLAY_URL / IOS_URL secret still overrides either one,
+// e.g. when the real App Store listing goes live:
 //   npx supabase secrets set IOS_URL=https://apps.apple.com/app/id0000000000
 //   npx supabase functions deploy invite-player
-const PLAY_URL = Deno.env.get('PLAY_URL') ?? '';
-const IOS_URL = Deno.env.get('IOS_URL') ?? '';
+const PLAY_URL = Deno.env.get('PLAY_URL') || 'https://play.google.com/store/apps/details?id=com.galbenhamo.thesystem';
+const IOS_URL = Deno.env.get('IOS_URL') || 'https://testflight.apple.com/join/J3Z9GAJb';
 
 // ── The coach's own line ─────────────────────────────────────────────────────
 // The mail no longer carries a "message me" section — every player already has
@@ -153,11 +160,30 @@ Deno.serve(async (req) => {
   }
 
   // ── 2. Validate input ─────────────────────────────────────────────────────
-  let body: { email?: string; full_name?: string; phone?: string; birthday?: string };
+  let body: {
+    email?: string; full_name?: string; phone?: string; birthday?: string;
+    resend_user_id?: string;
+  };
   try {
     body = await req.json();
   } catch {
     return json({ error: 'Bad request body.' }, 400);
+  }
+
+  // ── Resend mode: an existing player, the same mail again ──────────────────
+  if (body.resend_user_id) {
+    const { data: found, error: findErr } = await admin.auth.admin.getUserById(String(body.resend_user_id));
+    if (findErr || !found?.user?.email) return json({ error: 'Player not found.' }, 404);
+    const { data: prof } = await admin
+      .from('profiles')
+      .select('full_name')
+      .eq('id', found.user.id)
+      .single();
+    const to = found.user.email;
+    const sent = await sendWelcome(to, prof?.full_name || found.user.user_metadata?.full_name || '');
+    return sent.ok
+      ? json({ ok: true, emailed: true, email: to })
+      : json({ error: `The email failed to send: ${sent.error}` }, 502);
   }
 
   const email = String(body.email ?? '').trim().toLowerCase();
@@ -227,6 +253,33 @@ Deno.serve(async (req) => {
   // than rolling back — the admin can read the password off the screen and pass
   // it on manually, and deleting a live account on a transient SMTP blip would
   // be worse than an un-emailed one.
+  const sent = await sendWelcome(email, fullName);
+  if (!sent.ok) {
+    return json({
+      ok: true,
+      emailed: false,
+      email,
+      password: STARTER_PASSWORD,
+      warning: `Account created, but the email failed to send: ${sent.error}`,
+    });
+  }
+
+  return json({ ok: true, emailed: true, email, phone, birthday, user_id: created.user?.id });
+});
+
+// ── The welcome mail, sent ───────────────────────────────────────────────────
+// Shared by a fresh invite and a resend. Every mail is BCC'd to the business
+// inbox, so the coach holds a copy of exactly what the player was sent — proof
+// it left, and something to forward by hand if a player's inbox eats it.
+// Success means Gmail ACCEPTED the recipient, not merely that the call returned.
+async function sendWelcome(
+  email: string,
+  fullName: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
+    return { ok: false, error: 'mail is not configured (GMAIL_USER / GMAIL_APP_PASSWORD missing).' };
+  }
+
   const { subject, text, html } = buildWelcomeEmail({
     email,
     fullName,
@@ -239,42 +292,30 @@ Deno.serve(async (req) => {
     whatsappGroups: WHATSAPP_GROUPS,
   });
 
-  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
-    return json({
-      ok: true,
-      emailed: false,
-      email,
-      password: STARTER_PASSWORD,
-      warning: 'Account created, but mail is not configured (GMAIL_USER / GMAIL_APP_PASSWORD missing).',
-    });
-  }
-
   try {
-    const smtp = new SMTPClient({
-      connection: {
-        hostname: 'smtp.gmail.com',
-        port: 465,
-        tls: true,
-        auth: { username: GMAIL_USER, password: GMAIL_APP_PASSWORD },
-      },
+    const transport = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD.replace(/\s/g, '') },
     });
-    await smtp.send({
-      from: `${FROM_NAME} <${GMAIL_USER}>`,
+    const info = await transport.sendMail({
+      from: `"${FROM_NAME}" <${GMAIL_USER}>`,
       to: email,
+      bcc: GMAIL_USER,
+      replyTo: GMAIL_USER,
       subject,
-      content: text,
+      text,
       html,
     });
-    await smtp.close();
+    console.log('[invite-player] sent', email, info.messageId, info.response);
+    const accepted = (info.accepted ?? []).map((a: unknown) => String(a).toLowerCase());
+    if (!accepted.includes(email.toLowerCase())) {
+      return { ok: false, error: `Gmail did not accept ${email} (${info.response ?? 'no response'}).` };
+    }
+    return { ok: true };
   } catch (e) {
-    return json({
-      ok: true,
-      emailed: false,
-      email,
-      password: STARTER_PASSWORD,
-      warning: `Account created, but the email failed to send: ${e instanceof Error ? e.message : String(e)}`,
-    });
+    console.error('[invite-player] send failed', email, e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
-
-  return json({ ok: true, emailed: true, email, phone, birthday, user_id: created.user?.id });
-});
+}

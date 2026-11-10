@@ -1,17 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Animated, Pressable, ActivityIndicator, ScrollView, Image,
-  Modal, TextInput,
 } from 'react-native';
 import { useCoach } from '../context/CoachContext';
 import { supabase } from '../lib/supabase';
 import { JOBS, DEFAULT_JOB } from '../lib/jobs';
-import { deletePlayer } from '../lib/invites';
+import { deletePlayer, resendWelcomeEmail } from '../lib/invites';
+import TypeDeleteModal, { deleteModalStrong } from '../components/TypeDeleteModal';
 import { F } from '../constants/fonts';
 import { C } from '../constants/colors';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import { ShimmerRing, BLUE } from '../components/Shimmer';
+import SystemConfirm from '../components/SystemConfirm';
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 // Admin-as-coach hub. Reached by tapping a player on the AdminDashboard roster.
@@ -47,6 +48,24 @@ export default function PlayerAdminScreen({ navigation, route }) {
   const [email, setEmail] = useState(player?.email ?? null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // RESEND WELCOME EMAIL — 'idle' | 'sending' | 'sent' | error message.
+  const [resend, setResend] = useState('idle');
+  // Mails a real client — never on a single tap. The button only opens this.
+  const [resendConfirm, setResendConfirm] = useState(false);
+
+  async function resendWelcome() {
+    setResendConfirm(false);
+    if (!player?.id || resend === 'sending') return;
+    setResend('sending');
+    try {
+      await resendWelcomeEmail({ userId: player.id });
+      setResend('sent');
+    } catch (e) {
+      console.error('[PlayerAdminScreen] resendWelcomeEmail:', e);
+      setResend(e?.message || 'Could not send the email. Try again.');
+    }
+  }
 
   // Point the self-coach screens at this player (idempotent — AdminDashboard also
   // sets it before navigating, this guards a direct/remounted entry).
@@ -163,8 +182,27 @@ export default function PlayerAdminScreen({ navigation, route }) {
             ))}
           </View>
 
+          {/* RESEND WELCOME EMAIL — the same mail the invite sent, again. A
+              copy also lands in the business inbox (BCC). */}
+          <View style={styles.resendBlock}>
+            <Pressable
+              style={[styles.resendBtn, resend === 'sending' && styles.resendBtnBusy]}
+              onPress={() => setResendConfirm(true)}
+              disabled={resend === 'sending'}
+            >
+              {resend === 'sending'
+                ? <ActivityIndicator size="small" color={ACCENT} />
+                : <Text style={styles.resendBtnText}>
+                    {resend === 'sent' ? 'EMAIL SENT ✓' : 'RESEND WELCOME EMAIL'}
+                  </Text>}
+            </Pressable>
+            {resend !== 'idle' && resend !== 'sending' && resend !== 'sent' && (
+              <Text style={styles.jobError}>{resend}</Text>
+            )}
+          </View>
+
           {/* DANGER ZONE — the only destructive action in the app. Deliberately
-              last, in red, behind a typed confirmation. See DeleteModal. */}
+              last, in red, behind a typed confirmation. See TypeDeleteModal. */}
           <View style={styles.dangerZone}>
             <Pressable style={styles.dangerBtn} onPress={() => setDeleteOpen(true)}>
               <Text style={styles.dangerBtnText}>DELETE PLAYER</Text>
@@ -173,12 +211,26 @@ export default function PlayerAdminScreen({ navigation, route }) {
         </ScrollView>
       </View>
 
-      <DeleteModal
+      <SystemConfirm
+        visible={resendConfirm}
+        title="RESEND WELCOME EMAIL"
+        message={`This emails ${player?.full_name || 'this player'}${email ? ` (${email})` : ''} their welcome email again. Send it?`}
+        confirmLabel="SEND EMAIL"
+        onConfirm={resendWelcome}
+        onCancel={() => setResendConfirm(false)}
+      />
+
+      <TypeDeleteModal
         visible={deleteOpen}
-        player={player}
-        email={email}
+        title="DELETE PLAYER"
+        body={<>
+          <Text style={deleteModalStrong}>{player?.full_name || '(no name)'}</Text>
+          {email ? ` (${email})` : ''} and everything attached to them will be
+          gone for good. There is no undo.
+        </>}
         onClose={() => setDeleteOpen(false)}
-        onDeleted={() => {
+        onConfirm={async () => {
+          await deletePlayer({ userId: player.id });
           setDeleteOpen(false);
           // The roster refetches on focus, so going back is enough to drop them.
           setSelectedStudent(null);
@@ -188,82 +240,6 @@ export default function PlayerAdminScreen({ navigation, route }) {
     </ScreenFrame>
   );
 }
-
-// ─── Delete modal ───────────────────────────────────────────────────────────
-// The account cascade is irreversible and takes the player's payment history
-// with it, so this asks for the word DELETE typed out — a tap alone, however
-// confirmed, is too cheap for something with no undo.
-const DeleteModal = ({ visible, player, email, onClose, onDeleted }) => {
-  const [typed, setTyped] = useState('');
-  const [busy,  setBusy]  = useState(false);
-  const [error, setError] = useState(null);
-
-  // Reset every time it opens — a half-typed DELETE must not survive a cancel.
-  useEffect(() => {
-    if (visible) { setTyped(''); setBusy(false); setError(null); }
-  }, [visible]);
-
-  const armed = typed.trim().toUpperCase() === 'DELETE' && !busy;
-
-  async function confirm() {
-    if (!armed || !player?.id) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await deletePlayer({ userId: player.id });
-      onDeleted();
-    } catch (e) {
-      console.error('[PlayerAdminScreen] deletePlayer:', e);
-      setError(e?.message || 'Could not delete this player. Try again.');
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
-        <View style={styles.modalCard}>
-          <Text style={styles.modalTitle}>DELETE PLAYER</Text>
-
-          <Text style={styles.modalBody}>
-            <Text style={styles.modalStrong}>{player?.full_name || '(no name)'}</Text>
-            {email ? ` (${email})` : ''} and everything attached to them will be
-            gone for good. There is no undo.
-          </Text>
-
-          <Text style={styles.modalLabel}>TYPE DELETE TO CONFIRM</Text>
-          <TextInput
-            style={styles.modalInput}
-            value={typed}
-            onChangeText={setTyped}
-            placeholder="DELETE"
-            placeholderTextColor="#3a5a7a"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            editable={!busy}
-          />
-
-          {error && <Text style={styles.modalError}>{error}</Text>}
-
-          <View style={styles.modalActions}>
-            <Pressable style={styles.modalCancel} onPress={onClose} disabled={busy}>
-              <Text style={styles.modalCancelText}>CANCEL</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.modalConfirm, !armed && styles.modalConfirmOff]}
-              onPress={confirm}
-              disabled={!armed}
-            >
-              {busy
-                ? <ActivityIndicator size="small" color={C.alarmRed} />
-                : <Text style={styles.modalConfirmText}>DELETE</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-};
 
 // ─── Player hero ────────────────────────────────────────────────────────────
 // The "amazing top": a HUD identity block. A ringed avatar (rotating gradient
@@ -442,6 +418,25 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
 
+  // ── Resend welcome email ──
+  resendBlock: { marginTop: 26 },
+  resendBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: ACCENT,
+    backgroundColor: 'rgba(74,158,191,0.08)',
+  },
+  resendBtnBusy: { opacity: 0.6 },
+  resendBtnText: {
+    fontFamily: F.heading,
+    fontSize: 16,
+    color: ACCENT,
+    letterSpacing: 2.5,
+  },
+
   // ── Danger zone ──
   // Set apart by a rule and its own red accent so it can never be mistaken for
   // one more navigation tile.
@@ -467,96 +462,7 @@ const styles = StyleSheet.create({
     letterSpacing: 2.5,
   },
 
-  // ── Delete modal ──
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(2,5,12,0.88)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 440,
-    backgroundColor: C.surface,
-    borderWidth: 2,
-    borderColor: C.alarmRed,
-    borderRadius: 14,
-    padding: 26,
-    gap: 14,
-  },
-  modalTitle: {
-    fontFamily: F.heading,
-    fontSize: 22,
-    color: C.alarmRed,
-    letterSpacing: 3,
-    textAlign: 'center',
-  },
-  modalBody: {
-    fontFamily: F.body,
-    fontSize: 14,
-    lineHeight: 21,
-    color: C.text,
-    letterSpacing: 0.3,
-  },
-  modalStrong: { fontFamily: F.bodyMed, color: '#FFFFFF' },
-  modalLabel: {
-    fontFamily: F.heading,
-    fontSize: 12,
-    color: '#4a6a8a',
-    letterSpacing: 2,
-    marginTop: 4,
-  },
-  modalInput: {
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,42,60,0.45)',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontFamily: F.bodyMed,
-    fontSize: 16,
-    letterSpacing: 3,
-    color: C.text,
-    backgroundColor: '#0a1424',
-  },
-  modalError: {
-    fontFamily: F.body,
-    fontSize: 12,
-    color: C.alarmRed,
-    letterSpacing: 0.3,
-  },
-  modalActions: { flexDirection: 'row', gap: 12, marginTop: 6 },
-  modalCancel: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 13,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(74,158,191,0.35)',
-  },
-  modalCancelText: {
-    fontFamily: F.heading,
-    fontSize: 14,
-    color: '#8fb3cc',
-    letterSpacing: 2,
-  },
-  modalConfirm: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 13,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: C.alarmRed,
-    backgroundColor: 'rgba(255,42,60,0.12)',
-  },
-  modalConfirmOff: { opacity: 0.4 },
-  modalConfirmText: {
-    fontFamily: F.heading,
-    fontSize: 14,
-    color: C.alarmRed,
-    letterSpacing: 2,
-  },
+
 
   // ── Job switch ──
   jobBlock: { marginBottom: 22 },

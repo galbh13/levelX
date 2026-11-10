@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, TextInput, Animated, Easing, Modal, Platform,
+  useWindowDimensions,
 } from 'react-native';
+import { NATIVE_SCALE } from '../constants/layout';
 import { supabase } from '../lib/supabase';
 import { materializeDay } from '../lib/schedule';
 import { F } from '../constants/fonts';
@@ -21,7 +23,13 @@ import { buildGalleryIndex, resolveGuide } from '../lib/exerciseGuide';
 import {
   categoryLabel, categoryMeta,
   parseSets, accumTarget, accumDone, accumRows, MAX_ACCUM_SETS,
+  restLabel,
 } from '../lib/workouts';
+
+// A <Modal> renders in its own native window, outside ScaledRoot — so on native
+// the confirm card is laid out at canvas size and scaled back as one block, or it
+// comes out ~39% bigger than the app behind it. Web is already zoomed: S = 1.
+const MODAL_S = Platform.OS === 'web' ? 1 : NATIVE_SCALE;
 
 const SL = {
   bg:     '#050912',
@@ -424,14 +432,15 @@ export default function WorkoutModeScreen({ route, navigation }) {
   // FINISH guard — a mistaken tap on FINISH used to end the workout outright,
   // and the only way back was starting over. Now it opens a yes/no.
   const [confirmFinish, setConfirmFinish] = useState(false);
+  const { width: winW } = useWindowDimensions();
 
   const sessionRef  = useRef(null);
   useEffect(() => { sessionRef.current = session; }, [session]);
 
   // The session used to open with the gate sound. It was fired on mount, so any
   // remount of this screen re-fired it — it kept ringing mid-workout instead of
-  // marking the way in. The door is silent now; the sound kit is still used by
-  // the LVL bar (playCharge) and the tab swipe (playSwoosh).
+  // marking the way in. It now fires on Home's ENTER tap (startWorkoutMode) —
+  // don't move it back to this screen's mount.
 
   // Live clock for the running timer.
   useEffect(() => {
@@ -454,6 +463,7 @@ export default function WorkoutModeScreen({ route, navigation }) {
           variation:      e.variation ?? null,
           sets:           e.sets,
           reps:           e.reps,
+          rest:           e.rest ?? null,
           notes:          e.notes ?? null,
           superset_group: e.superset_group ?? null,
           branch:         e.branch ?? null,
@@ -466,7 +476,8 @@ export default function WorkoutModeScreen({ route, navigation }) {
         const [{ data, error }, { data: wData }] = await Promise.all([
           supabase
             .from('exercises')
-            .select('id, letter, name, variation, sets, reps, notes, superset_group, branch, gallery_id')
+            // '*' so a live DB missing a newer column (e.g. `rest`) still loads.
+            .select('*')
             .eq('workout_id', workout.id)
             .order('letter', { ascending: true }),
           supabase.from('workouts').select('branches, purpose').eq('id', workout.id).maybeSingle(),
@@ -738,7 +749,9 @@ export default function WorkoutModeScreen({ route, navigation }) {
   const elapsed       = elapsedMs(session, nowTick);
   const progressPct   = allSets > 0 ? Math.round((doneFrac / allSets) * 100) : 0;
   // Every required set banked — the session is won, everything after is bonus.
-  const allClear      = allSets > 0 && doneSets >= allSets;
+  // A description-only workout (no exercises) has no sets to tick — reading it
+  // and doing it IS the session, so it's clear from the start.
+  const allClear      = exercises.length === 0 || (allSets > 0 && doneSets >= allSets);
   const milestone     = milestoneFor(progressPct);
 
   // One exercise card. `current` = it belongs to the active group; `showNow`
@@ -827,6 +840,7 @@ export default function WorkoutModeScreen({ route, navigation }) {
                 {ex.reps ? ` · ${ex.reps} REPS` : ''}
               </Text>
             )}
+            <Text style={styles.exTarget}>⏱ {restLabel(ex.rest, workout.category)} REST BETWEEN SETS</Text>
             {/* Charge cells — this movement's own progress, countable at a glance. */}
             {!accumulate && !isSkip && (
               <SetPips total={required} done={Math.min(doneCount, required)} tint={doneC} />
@@ -1080,7 +1094,9 @@ export default function WorkoutModeScreen({ route, navigation }) {
           </>
         )}
 
-        {exercises.length === 0 && (
+        {/* Description-only workouts are legit: the purpose above IS the
+            workout, so the "empty" line only shows when there's nothing at all. */}
+        {exercises.length === 0 && !purpose && (
           <Text style={styles.emptyText}>NO EXERCISES IN THIS WORKOUT</Text>
         )}
 
@@ -1111,7 +1127,15 @@ export default function WorkoutModeScreen({ route, navigation }) {
         onRequestClose={() => setConfirmFinish(false)}
       >
         <View style={styles.confirmBackdrop}>
-          <View style={styles.confirmCard}>
+          <View
+            style={[
+              styles.confirmCard,
+              {
+                width: Math.min(460, (winW - 32) / MODAL_S),
+                transform: [{ scale: MODAL_S }],
+              },
+            ]}
+          >
             <Text style={styles.confirmTitle}>FINISH WORKOUT?</Text>
 
             {/* Two answers, one weight: same size, same width — only the colour
@@ -1376,7 +1400,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', padding: 16,
   },
   confirmCard: {
-    width: '100%', maxWidth: 460, backgroundColor: SL.panel,
+    backgroundColor: SL.panel,
     borderWidth: 1.5, borderColor: SL.accent, borderRadius: 16, padding: 20, gap: 12,
     shadowColor: SL.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 22,
   },

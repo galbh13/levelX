@@ -38,7 +38,11 @@ export default function PillButton({
   label, onPress, variant = 'outline', tone = 'accent', size = 'md',
   disabled = false, loading = false, style, textStyle,
 }) {
-  const color = TONE[tone] ?? TONE.accent;
+  // A '#rrggbb' tone is used as-is — THE SYSTEM's courses carry a coach-picked
+  // colour (lib/systemCourses) rather than one of the named tones.
+  const hex = typeof tone === 'string' && /^#[0-9a-f]{6}$/i.test(tone);
+  const color = hex ? tone : TONE[tone] ?? TONE.accent;
+  const tint = hex ? `${tone}1a` : TINT[tone] ?? TINT.accent;
   const solid = variant === 'solid';
   const s = SIZE[size] ?? SIZE.md;
   const inactive = disabled || loading;
@@ -54,7 +58,7 @@ export default function PillButton({
           paddingVertical: s.paddingVertical,
           paddingHorizontal: s.paddingHorizontal,
           borderColor: color,
-          backgroundColor: solid ? color : TINT[tone] ?? TINT.accent,
+          backgroundColor: solid ? color : tint,
           shadowColor: color,
         },
         disabled && styles.disabled,
