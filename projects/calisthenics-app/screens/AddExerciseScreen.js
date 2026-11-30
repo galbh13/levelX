@@ -5,7 +5,10 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../lib/supabase';
-import { loadGalleryClasses } from '../lib/galleryClasses';
+import TypeSkillPicker from '../components/TypeSkillPicker';
+import { typeOfExercise } from '../lib/workouts';
+// TYPE · SKILL instead of movement type + classes (Gal, 2026-11-30). The old
+// movement_type is still written (derived from the type) for older readers.
 import { uploadAdminVideo } from '../lib/storageUpload';
 import { renameExerciseEverywhere } from '../lib/workouts';
 import { F } from '../constants/fonts';
@@ -30,7 +33,7 @@ export default function AddExerciseScreen({ navigation, route }) {
   const editing = route.params?.exercise ?? null;
 
   const [name,         setName]         = useState(editing?.name ?? '');
-  const [movementType, setMovementType] = useState(editing?.movement_type ?? 'Pull');
+  const [tag,          setTag]          = useState({ type: editing ? typeOfExercise(editing) : 'pull', skill: editing?.skill ?? null });
   const [videoUrl,     setVideoUrl]     = useState(editing?.video_url ?? '');   // Supabase storage URL (H.264)
   const [description,  setDescription]  = useState(editing?.description ?? '');
   const [coachingCues, setCoachingCues] = useState(editing?.coaching_cues ?? '');
@@ -45,8 +48,7 @@ export default function AddExerciseScreen({ navigation, route }) {
   const [errorMsg,     setErrorMsg]     = useState('');
 
   useEffect(() => {
-    // One chip per class tier across jobs (see lib/galleryClasses.js).
-    loadGalleryClasses().then(setClasses);
+
   }, []);
 
   // Tapping a class toggles it in/out of the set; tapping ALL clears the set.
@@ -103,7 +105,10 @@ export default function AddExerciseScreen({ navigation, route }) {
       const sortedOrders = [...classOrders].sort((a, b) => a - b);
       const fields = {
         name:            name.trim(),
-        movement_type:   movementType,
+        movement_type:   ({ pull: 'Pull', push: 'Push', balance: 'Balance' })[tag.type]
+                           ?? (['Legs', 'Core', 'Mobility', 'Flexibility', 'Isolated'].includes(editing?.movement_type) ? editing.movement_type : 'Isolated'),
+        type_key:        tag.type,
+        skill:           tag.skill ?? null,
         video_url:       videoUrl || null,
         description:     description.trim() || null,
         coaching_cues:   coachingCues.trim() || null,
@@ -179,49 +184,9 @@ export default function AddExerciseScreen({ navigation, route }) {
           onChangeText={setName}
         />
 
-        {/* ── Movement Type ── */}
-        <Text style={styles.label}>MOVEMENT TYPE</Text>
-        <View style={styles.chipRow}>
-          {MOVEMENT_TYPES.map(t => (
-            <TouchableOpacity
-              key={t}
-              style={[styles.chip, movementType === t && styles.chipActive]}
-              onPress={() => setMovementType(t)}
-            >
-              <Text style={[styles.chipText, movementType === t && styles.chipTextActive]}>{t}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* ── Target Classes ── */}
-        <Text style={styles.label}>
-          TARGET CLASSES <Text style={styles.optional}>(optional — pick one or more)</Text>
-        </Text>
-        <View style={styles.chipRow}>
-          {/* ALL = every class (mutually exclusive with the specific picks). */}
-          <TouchableOpacity
-            style={[styles.chip, classOrders.length === 0 && styles.chipActive]}
-            onPress={() => setClassOrders([])}
-          >
-            <Text style={[styles.chipText, classOrders.length === 0 && styles.chipTextActive]}>ALL</Text>
-          </TouchableOpacity>
-          <View style={styles.chipDivider} />
-          {/* Specific classes — additive, pick as many as you like. */}
-          {classes.map(c => {
-            const on = classOrders.includes(c.order_index);
-            return (
-              <TouchableOpacity
-                key={c.id}
-                style={[styles.chip, on && styles.chipActive]}
-                onPress={() => toggleClass(c.order_index)}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextActive]}>
-                  {c.name.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {/* ── TYPE · SKILL ── */}
+        <Text style={styles.label}>TYPE · SKILL</Text>
+        <TypeSkillPicker mode="edit" value={tag} onChange={setTag} />
 
         {/* ── Video Upload ── */}
         <Text style={styles.label}>

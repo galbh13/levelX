@@ -65,6 +65,7 @@ import SkillQuestScreen        from './screens/SkillQuestScreen';
 import SkillOnboardingScreen   from './screens/SkillOnboardingScreen';
 import { newSkillsLive }       from './lib/skillSystem';
 import LeaderboardScreen       from './screens/LeaderboardScreen';
+import WorkoutBuilderScreen    from './screens/WorkoutBuilderScreen';
 import TutorialScreen          from './screens/TutorialScreen';
 import AdminTutorialsScreen    from './screens/AdminTutorialsScreen';
 import AdminTutorialEditScreen from './screens/AdminTutorialEditScreen';
@@ -514,6 +515,7 @@ function AdminNavigator() {
         <AdminStack.Screen name="ExerciseDetail"    component={ExerciseDetailScreen} />
         <AdminStack.Screen name="AddExercise"       component={AddExerciseScreen} />
         <AdminStack.Screen name="AddExampleWorkout" component={AddExampleWorkoutScreen} />
+        <AdminStack.Screen name="WorkoutBuilder"    component={WorkoutBuilderScreen} />
         <AdminStack.Screen name="WorkoutMode"       component={WorkoutModeScreen} />
         <AdminStack.Screen name="WorkoutSummary"    component={WorkoutSummaryScreen} />
         <AdminStack.Screen name="PlayerAdmin"       component={PlayerAdminScreen} />

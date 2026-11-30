@@ -4,9 +4,9 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { loadGalleryClasses } from '../lib/galleryClasses';
+import TypeSkillPicker from '../components/TypeSkillPicker';
 import { useCoach } from '../context/CoachContext';
-import { importGalleryWorkout, WORKOUT_CATEGORIES } from '../lib/workouts';
+import { importGalleryWorkout } from '../lib/workouts';
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
@@ -31,10 +31,9 @@ const SL = {
 export default function EliteWorkoutsScreen({ navigation }) {
   const { selectedStudent: student } = useCoach();
 
-  const [classes,  setClasses]  = useState([]);
   const [workouts, setWorkouts] = useState([]);
-  const [classId,  setClassId]  = useState(null);   // defaults to the first class
-  const [category, setCategory] = useState('main'); // main | side | accessory (mirrors the gallery GOAL filter)
+  // TYPE · SKILL (Gal, 2026-11-30) — same filter as the gallery; classes are gone.
+  const [filter,   setFilter]   = useState({ type: null, skill: null });
   const [search,   setSearch]   = useState('');
   const [imported, setImported] = useState({});      // gallery id -> true
   const [busy,     setBusy]     = useState({});      // gallery id -> importing
@@ -42,20 +41,11 @@ export default function EliteWorkoutsScreen({ navigation }) {
 
   const load = useCallback(async () => {
     try {
-      const [clsRes, wRes] = await Promise.all([
-        loadGalleryClasses().then(data => ({ data })),
-        supabase
-          .from('gallery_example_workouts')
-          .select('id, title, description, class_order, class_orders, exercises, branches, category')
-          .order('class_order', { ascending: true })
-          .order('created_at', { ascending: true }),
-      ]);
-      const cls = clsRes.data ?? [];
-      setClasses(cls);
+      const wRes = await supabase
+        .from('gallery_example_workouts')
+        .select('*')
+        .order('created_at', { ascending: true });
       setWorkouts(wRes.data ?? []);
-      // Default to the first class (the gallery example-workout filter has no ALL).
-      // Functional update keeps the player's selection across focus re-loads.
-      setClassId(prev => prev ?? cls[0]?.id ?? null);
     } catch (e) {
       console.error('[EliteWorkouts] load:', e);
     }
@@ -67,23 +57,15 @@ export default function EliteWorkoutsScreen({ navigation }) {
   // example workouts show up without a full reload.
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const selectedClass = useMemo(
-    () => classes.find(c => c.id === classId) ?? classes[0] ?? null,
-    [classes, classId]
-  );
-  // Mirror the admin gallery Example Workouts filter: class + goal + title search.
   const shown = useMemo(() => {
-    const idx = selectedClass?.order_index ?? 0;
     const q = search.trim().toLowerCase();
     return workouts.filter(w => {
-      const set = w.class_orders ?? (w.class_order != null ? [w.class_order] : []);
-      const cat = w.category ?? 'main'; // rows predating the category column default to 'main'
-      if (!set.includes(idx)) return false;
-      if (cat !== category) return false;
+      if (filter.type && w.category !== filter.type) return false;
+      if (filter.skill && w.skill !== filter.skill) return false;
       if (q && !(w.title ?? '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [workouts, selectedClass, category, search]);
+  }, [workouts, filter, search]);
 
   async function handleImport(template) {
     if (!student?.id || busy[template.id] || imported[template.id]) return;
@@ -111,34 +93,8 @@ export default function EliteWorkoutsScreen({ navigation }) {
         {/* Filters — same shape as the admin gallery Example Workouts tab:
             CLASS → GOAL (the shared WORKOUT_CATEGORIES) → title search. Chips wrap so
             none get clipped off the right edge on a phone. */}
-        <Text style={styles.sectionLabel}>CLASS</Text>
-        <View style={styles.chipWrap}>
-          {classes.map(c => (
-            <TouchableOpacity
-              key={c.id}
-              style={[styles.chip, selectedClass?.id === c.id && styles.chipActive]}
-              onPress={() => setClassId(c.id)}
-            >
-              <Text style={[styles.chipText, selectedClass?.id === c.id && styles.chipTextActive]}>
-                {c.name.toUpperCase()}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <Text style={styles.sectionLabel}>GOAL</Text>
-        <View style={styles.chipWrap}>
-          {WORKOUT_CATEGORIES.map(c => (
-            <TouchableOpacity
-              key={c.k}
-              style={[styles.chip, category === c.k && styles.chipActive]}
-              onPress={() => setCategory(c.k)}
-            >
-              <Text style={[styles.chipText, category === c.k && styles.chipTextActive]}>
-                {c.l}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={{ paddingHorizontal: 22, paddingTop: 14, paddingBottom: 4 }}>
+          <TypeSkillPicker value={filter} onChange={setFilter} withExtra />
         </View>
 
         <View style={styles.searchWrap}>

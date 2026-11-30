@@ -11,7 +11,7 @@ import PillButton from '../components/PillButton';
 import { ShimmerFrame, BLUE } from '../components/Shimmer';
 import {
   defaultRest,
-  WORKOUT_CATEGORIES, updateWorkoutMeta, replaceWorkoutExercises,
+  WORKOUT_CATEGORIES, WORKOUT_TYPES, updateWorkoutMeta, replaceWorkoutExercises,
   isAccumulate, accumTarget, ACCUM_TOKEN, MAX_ACCUM_SETS,
 } from '../lib/workouts';
 
@@ -422,7 +422,7 @@ export default function WorkoutEditScreen({ route, navigation }) {
         {/* ── Category ── */}
         <Text style={styles.label}>TYPE</Text>
         <View style={styles.chipRow}>
-          {WORKOUT_CATEGORIES.map(c => {
+          {[...WORKOUT_TYPES, ...WORKOUT_CATEGORIES.filter(c => c.k === workout.category && !WORKOUT_TYPES.some(t => t.k === c.k))].map(c => {
             const on = category === c.k;
             return (
               <TouchableOpacity

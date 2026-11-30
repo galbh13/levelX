@@ -4,7 +4,12 @@ import {
   Modal, ScrollView, Dimensions,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { loadGalleryClasses } from '../lib/galleryClasses';
+import TypeSkillPicker from '../components/TypeSkillPicker';
+import { isNewType, typeOfExercise, BRANCH_TYPES } from '../lib/workouts';
+
+// TYPE · SKILL instead of CLASS (Gal, 2026-11-30). mode 'block' edits a BLOCK
+// (gallery_blocks: name, type_key, skill, exercises) with the same exercise
+// builder; no fork / description for blocks.
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
 import { ShimmerFrame, BLUE } from '../components/Shimmer';
@@ -155,7 +160,12 @@ function ExerciseRow({ exercise, letter, restHint, showLink, onChange, onRemove,
 
 export default function AddExampleWorkoutScreen({ route, navigation }) {
   // When opened with a `workout`, the screen edits it in place; otherwise creates.
-  const editing = route.params?.workout ?? null;
+  const isBlock = route.params?.mode === 'block';
+  const blockRow = route.params?.block ?? null;
+  // A block is edited through the same fields a workout uses (title ← name).
+  const editing = isBlock
+    ? (blockRow ? { ...blockRow, title: blockRow.name, category: blockRow.type_key } : null)
+    : (route.params?.workout ?? null);
   // A workout can target several classes (always at least one).
   const defaultClassOrders =
     editing?.class_orders
@@ -166,8 +176,8 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
   const [description, setDescription] = useState(editing?.description ?? '');
   const [classOrders, setClassOrders] = useState(defaultClassOrders);
   // main | side | accessory | legs — the gallery filter bucket this workout lives under.
-  const [category,    setCategory]    = useState(editing?.category ?? route.params?.defaultCategory ?? 'main');
-  const [classes,     setClasses]     = useState([]);
+  const [category,    setCategory]    = useState(editing?.category ?? route.params?.defaultType ?? route.params?.defaultCategory ?? 'pull');
+  const [skill,       setSkill]       = useState(editing?.skill ?? route.params?.defaultSkill ?? null);
   // Built only from the library. When editing, prefill from the saved JSONB and
   // reconstruct "linked with the one above" from contiguous matching groups.
   const [exercises,  setExercises]  = useState(() => {
@@ -211,12 +221,9 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
   const [pickerTarget,     setPickerTarget]     = useState(null);       // which branch the picker adds to
 
   useEffect(() => {
-    // One chip per class tier across jobs (see lib/galleryClasses.js).
-    loadGalleryClasses().then(setClasses);
-
     supabase
       .from('exercises_gallery')
-      .select('id, name, movement_type, min_class_order, class_orders')
+      .select('*')
       .order('name', { ascending: true })
       .then(({ data }) => setGalleryExercises(data ?? []));
   }, []);
@@ -280,21 +287,13 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
   // Show exercises that target ANY of the workout's classes (or all classes);
   // then narrow by category + search.
   const pickerList = useMemo(() => {
-    let r = galleryExercises.filter(e => {
-      const set = e.class_orders
-        ?? (e.min_class_order != null ? [e.min_class_order] : null);
-      // null/empty = targets all classes.
-      return !set || set.length === 0 || set.some(o => classOrders.includes(o));
-    });
-    if (pickerCategory !== 'All') r = r.filter(e => e.movement_type === pickerCategory);
+    let r = galleryExercises;
+    if (pickerCategory !== 'All') r = r.filter(e => typeOfExercise(e) === pickerCategory);
     if (pickerSearch.trim())      r = r.filter(e => e.name.toLowerCase().includes(pickerSearch.toLowerCase()));
     return r;
-  }, [galleryExercises, classOrders, pickerCategory, pickerSearch]);
+  }, [galleryExercises, pickerCategory, pickerSearch]);
 
-  const targetClassLabel = [...classOrders]
-    .sort((a, b) => a - b)
-    .map(o => classes.find(c => c.order_index === o)?.name?.toUpperCase() ?? `CLASS ${o + 1}`)
-    .join(' · ');
+  const targetClassLabel = 'LIBRARY';
 
   function openPicker(target) {
     setPickerTarget(target ?? null);
@@ -319,7 +318,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
 
   async function handleSave() {
     setErrorMsg('');
-    if (!title.trim()) { setErrorMsg('Workout title is required.'); return; }
+    if (!title.trim()) { setErrorMsg(isBlock ? 'Block name is required.' : 'Workout title is required.'); return; }
     // Store in trunk → branch A → branch B → merge (common ending) order so the
     // letters and the workout-mode flow stay sensible.
     const ordered = forkEnabled
@@ -331,7 +330,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
     const validExercises = ordered.filter(e => e.name.trim());
     // A workout may be ONLY a description (no exercises) — it just needs one or
     // the other, so an empty shell can't be saved.
-    if (validExercises.length === 0 && !description.trim()) {
+    if (validExercises.length === 0 && (isBlock || !description.trim())) {
       setErrorMsg('Add an exercise or a description.');
       return;
     }
@@ -342,15 +341,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
       ? [{ key: 'a', label: branchA.trim() || 'OPTION A' }, { key: 'b', label: branchB.trim() || 'OPTION B' }]
       : null;
     const sortedOrders = [...classOrders].sort((a, b) => a - b);
-    const payload = {
-      title:       title.trim().toUpperCase(),
-      description: description.trim() || null,
-      category,
-      // Full target set + the min as the scalar for ordering/back-compat.
-      class_orders: sortedOrders,
-      class_order:  sortedOrders[0],
-      branches,
-      exercises:   validExercises.map((e, i) => ({
+    const exerciseJson = validExercises.map((e, i) => ({
         name:           e.name.trim(),
         // Stored so a template — and every workout imported from it — keeps an
         // EXACT link to the catalog entry, which is what makes a later rename
@@ -362,14 +353,30 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
         rest:           e.rest?.trim() || null,
         superset_group: groups[i],
         branch:         forkEnabled ? (e.branch ?? null) : null,
-      })),
+      }));
+    const payload = isBlock ? {
+      name:      title.trim(),
+      type_key:  category,
+      skill:     skill ?? null,
+      exercises: exerciseJson,
+    } : {
+      title:       title.trim().toUpperCase(),
+      description: description.trim() || null,
+      category,
+      skill:       skill ?? null,
+      // Classes are retired; kept (unchanged) only for the old NOT NULL column.
+      class_orders: sortedOrders,
+      class_order:  sortedOrders[0],
+      branches,
+      exercises:   exerciseJson,
     };
+    const table = isBlock ? 'gallery_blocks' : 'gallery_example_workouts';
     // `.select()` so we can confirm a row was actually written. An UPDATE blocked
     // by RLS returns no error but affects 0 rows — without this check the editor
     // would navigate back as if it saved while nothing persisted.
     const { data, error } = editing
-      ? await supabase.from('gallery_example_workouts').update(payload).eq('id', editing.id).select()
-      : await supabase.from('gallery_example_workouts').insert(payload).select();
+      ? await supabase.from(table).update(payload).eq('id', editing.id).select()
+      : await supabase.from(table).insert(payload).select();
 
     if (error) {
       setErrorMsg(error.message ?? 'Failed to save. Please try again.');
@@ -415,69 +422,30 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back}>
           <Text style={styles.backText}>← BACK</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>{editing ? 'EDIT WORKOUT' : 'NEW WORKOUT'}</Text>
+        <Text style={styles.title}>{isBlock ? (editing ? 'EDIT BLOCK' : 'NEW BLOCK') : (editing ? 'EDIT WORKOUT' : 'NEW WORKOUT')}</Text>
         <View style={{ width: 122 }} />
       </View>
 
       <View style={styles.form}>
 
         {/* ── Title ── */}
-        <Text style={styles.label}>WORKOUT TITLE</Text>
+        <Text style={styles.label}>{isBlock ? 'BLOCK NAME' : 'WORKOUT TITLE'}</Text>
         <TextInput
           style={styles.input}
-          placeholder="e.g. PUSH DAY A"
+          placeholder={isBlock ? 'e.g. Pull-up strength · 5–8 reps' : 'e.g. PUSH DAY A'}
           placeholderTextColor={SL.muted}
           value={title}
           onChangeText={setTitle}
           autoCapitalize="characters"
         />
 
-        {/* ── Class ── */}
-        <Text style={styles.label}>
-          TARGET CLASSES <Text style={styles.optional}>(pick one or more)</Text>
-        </Text>
-        <View style={styles.chipRow}>
-          {classes.map(c => {
-            const on = classOrders.includes(c.order_index);
-            return (
-              <TouchableOpacity
-                key={c.id}
-                style={[styles.chip, on && styles.chipActive]}
-                onPress={() => toggleClass(c.order_index)}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextActive]}>
-                  {c.name.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {/* ── TYPE · SKILL ── */}
+        <Text style={styles.label}>TYPE · SKILL</Text>
+        <TypeSkillPicker mode="edit" withExtra={!isBlock}
+          value={{ type: isNewType(category) ? category : null, skill }}
+          onChange={({ type, skill: sk }) => { setCategory(type); setSkill(sk); }} />
 
-        {/* ── Category ── */}
-        <Text style={styles.label}>CATEGORY</Text>
-        <View style={styles.chipRow}>
-          {[
-            { k: 'main',      l: 'STATIC' },
-            { k: 'side',      l: 'SIDE QUEST' },
-            { k: 'handstand', l: 'HANDSTAND' },
-            { k: 'accessory', l: 'ACCESSORIES' },
-            { k: 'legs',      l: 'LEGS' },
-            { k: 'imaginary', l: 'IMAGINARY' },
-            { k: 'dynamic',   l: 'DYNAMIC' },
-          ].map(c => {
-            const on = category === c.k;
-            return (
-              <TouchableOpacity
-                key={c.k}
-                style={[styles.chip, on && styles.chipActive]}
-                onPress={() => setCategory(c.k)}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextActive]}>{c.l}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
+        {!isBlock && (<>
         {/* ── Description ── */}
         <Text style={styles.label}>
           DESCRIPTION <Text style={styles.optional}>(optional)</Text>
@@ -492,6 +460,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
           numberOfLines={3}
           textAlignVertical="top"
         />
+        </>)}
 
         {/* ── Exercises ── */}
         <View style={styles.exercisesHeader}>
@@ -516,7 +485,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
         </TouchableOpacity>
 
         {/* ── Fork ── */}
-        {!forkEnabled ? (
+        {isBlock ? null : !forkEnabled ? (
           <TouchableOpacity style={styles.addForkBtn} onPress={addFork} activeOpacity={0.8}>
             <Text style={styles.addForkText}>⑂ ADD A FORK — SPLIT INTO TWO PATHS</Text>
           </TouchableOpacity>
@@ -614,7 +583,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
         >
           {saving
             ? <ActivityIndicator color={SL.bg} />
-            : <Text style={styles.saveBtnText}>{editing ? 'SAVE CHANGES' : 'SAVE WORKOUT'}</Text>
+            : <Text style={styles.saveBtnText}>{editing ? 'SAVE CHANGES' : isBlock ? 'SAVE BLOCK' : 'SAVE WORKOUT'}</Text>
           }
         </TouchableOpacity>
 
@@ -652,9 +621,9 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
                   <Text style={styles.pickerCrumb}>{targetClassLabel}</Text>
                   <Text style={styles.pickerStepLabel}>SELECT CATEGORY</Text>
                   <View style={styles.pickerChips}>
-                    {MOVEMENT_TYPES.map(cat => (
-                      <TouchableOpacity key={cat} style={styles.chip} onPress={() => chooseCategory(cat)} activeOpacity={0.8}>
-                        <Text style={styles.chipText}>{cat.toUpperCase()}</Text>
+                    {[{ k: 'All', l: 'ALL' }, ...BRANCH_TYPES].map(cat => (
+                      <TouchableOpacity key={cat.k} style={[styles.chip, cat.color && { borderColor: cat.color }]} onPress={() => chooseCategory(cat.k)} activeOpacity={0.8}>
+                        <Text style={[styles.chipText, cat.color && { color: cat.color }]}>{cat.l}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -665,7 +634,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
               {pickerStep === 'list' && (
                 <>
                   <Text style={styles.pickerCrumb}>
-                    {targetClassLabel} · {pickerCategory.toUpperCase()}
+                    {pickerCategory === 'All' ? 'ALL' : pickerCategory.toUpperCase()}
                   </Text>
                   <TextInput
                     style={styles.pickerSearch}
@@ -686,9 +655,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
                         >
                           <View style={{ flex: 1 }}>
                             <Text style={styles.pickerName}>{item.name}</Text>
-                            {!!item.movement_type && (
-                              <Text style={styles.pickerType}>{item.movement_type.toUpperCase()}</Text>
-                            )}
+                            <Text style={styles.pickerType}>{typeOfExercise(item).toUpperCase()}</Text>
                           </View>
                           <View style={[styles.pickerAdd, added && styles.pickerAddDone]}>
                             <Text style={[styles.pickerAddText, added && styles.pickerAddTextDone]}>

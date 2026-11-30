@@ -11,8 +11,15 @@ import ScreenFrame from '../components/ScreenFrame';
 import { useDesktopLayout } from '../constants/layout';
 import { GearLine } from '../components/CoachText';
 import { splitGear } from '../lib/gear';
-import { findExerciseUsage, deleteExerciseEverywhere } from '../lib/workouts';
-import { loadGalleryClasses } from '../lib/galleryClasses';
+import { findExerciseUsage, deleteExerciseEverywhere, isNewType, typeOfExercise, WORKOUT_TYPES } from '../lib/workouts';
+import TypeSkillPicker, { TypeSkillTag } from '../components/TypeSkillPicker';
+
+// LIBRARY BY TYPE → SKILL (Gal, 2026-11-30): classes are gone. Three tabs —
+// EXERCISES · BLOCKS · WORKOUTS — each filtered by TYPE (pull / push / balance /
+// function; workouts also imaginary / dynamic) then SKILL (a quest). Every card
+// has a TAG button that opens a quick sheet to rename it / change its type and
+// skill, so the auto-sorted library can be fixed by hand fast. BUILD opens the
+// block builder (WorkoutBuilderScreen). SQL: 20261130_types_skills_blocks.sql.
 
 // Video-game "upgrade" arrow (double chevron pointing up) — the placeholder icon
 // for exercises with no thumbnail.
@@ -39,7 +46,7 @@ const GRID_PAD  = 20;
 const GRID_GAP  = 18;
 // Fixed node height: tall enough for a 2-line exercise name. Shorter (1-line)
 // names center vertically inside this constant box, so every node lines up.
-const NODE_H    = 104;
+const NODE_H    = 132;   // room for the TAG button (top) and the TYPE · SKILL tag (bottom)
 
 // ─── Desktop ─────────────────────────────────────────────────────────────────
 // The gallery is an ADMIN screen: the library is curated on a COMPUTER, so on a
@@ -74,7 +81,6 @@ const SL = {
   danger:  '#FF4444',
 };
 
-const MOVEMENT_TYPES = ['All', 'Pull', 'Push', 'Balance', 'Legs', 'Core', 'Mobility', 'Flexibility', 'Isolated'];
 
 // ─── Cross-platform confirm ───────────────────────────────────────────────────
 
@@ -95,34 +101,6 @@ function confirmAction(message, onConfirm) {
   }
 }
 
-// ─── Class chips ──────────────────────────────────────────────────────────────
-
-function ClassChips({ classes, selectedId, onSelect, showAll = true }) {
-  return (
-    <View style={styles.chipWrap}>
-      {showAll && (
-        <TouchableOpacity
-          style={[styles.chip, selectedId === null && styles.chipActive]}
-          onPress={() => onSelect(null)}
-        >
-          <Text style={[styles.chipText, selectedId === null && styles.chipTextActive]}>ALL</Text>
-        </TouchableOpacity>
-      )}
-      {classes.map(c => (
-        <TouchableOpacity
-          key={c.id}
-          style={[styles.chip, selectedId === c.id && styles.chipActive]}
-          onPress={() => onSelect(c.id)}
-        >
-          <Text style={[styles.chipText, selectedId === c.id && styles.chipTextActive]}>
-            {c.name.toUpperCase()}
-          </Text>
-        </TouchableOpacity>
-      ))}
-    </View>
-  );
-}
-
 // ─── Workout card ─────────────────────────────────────────────────────────────
 
 // Tapping the card OPENS the workout on the real workout screen (WorkoutDetail
@@ -130,12 +108,14 @@ function ClassChips({ classes, selectedId, onSelect, showAll = true }) {
 // inline version could only ever show name + sets×reps — no variation, no notes,
 // no fork, no exercise cards — so the one place a coach reads a program back was
 // the one place it wasn't fully written down.
-function WorkoutCard({ workout, onOpen, onEdit, onDelete }) {
+function WorkoutCard({ workout, onOpen, onEdit, onDelete, onTag, subtitle }) {
   return (
     <View style={styles.workoutCard}>
       <TouchableOpacity style={styles.workoutCardHeader} onPress={onOpen} activeOpacity={0.8}>
         <View style={styles.workoutCardLeft}>
           <Text style={styles.workoutTitle}>{workout.title}</Text>
+          <TypeSkillTag type={isNewType(workout.category) ? workout.category : null} skill={workout.skill} />
+          {!!subtitle && <Text style={styles.workoutDesc} numberOfLines={1}>{subtitle}</Text>}
           {!!workout.description && (() => {
             const { prose, items } = splitGear(workout.description);
             return (
@@ -149,6 +129,11 @@ function WorkoutCard({ workout, onOpen, onEdit, onDelete }) {
           })()}
         </View>
         <View style={styles.workoutCardActions}>
+          {!!onTag && (
+            <TouchableOpacity style={styles.cardTagBtn} onPress={onTag} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.cardTagText}>TAG</Text>
+            </TouchableOpacity>
+          )}
           {!!onEdit && (
             <TouchableOpacity
               style={styles.cardEditBtn}
@@ -179,13 +164,13 @@ function WorkoutCard({ workout, onOpen, onEdit, onDelete }) {
 // comes back to it, and re-picking the same class / type every time is pure
 // friction during a long session spent inside one class or movement type.
 const stickyFilters = {
-  activeTab:       null,
-  exClassId:       null,
-  movFilter:       'All',
-  search:          '',
-  workoutsClassId: null,
-  workoutCategory: 'main',
-  workoutSearch:   '',
+  activeTab:     null,
+  exFilter:      { type: null, skill: null },
+  search:        '',
+  blFilter:      { type: null, skill: null },
+  blockSearch:   '',
+  wkFilter:      { type: null, skill: null },
+  workoutSearch: '',
 };
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -209,19 +194,19 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
   const selCols = wide ? Math.min(3, Math.max(2, Math.round(cardW / 900))) : 1;
 
   const [activeTab,       setActiveTab]       = useState(route.params?.initialTab ?? stickyFilters.activeTab ?? 'exercises');
-  const [classes,         setClasses]         = useState([]);
   const [exercises,       setExercises]       = useState([]);
   const [exampleWorkouts, setExampleWorkouts] = useState([]);
+  const [blocks,          setBlocks]          = useState([]);
+  const [blocksError,     setBlocksError]     = useState(null);
 
-  // Exercises tab filters
-  const [search,    setSearch]    = useState(stickyFilters.search);
-  const [movFilter, setMovFilter] = useState(stickyFilters.movFilter);
-  const [exClassId, setExClassId] = useState(stickyFilters.exClassId);
-
-  // Workouts tab
-  const [workoutsClassId,  setWorkoutsClassId]  = useState(stickyFilters.workoutsClassId);
-  const [workoutCategory,  setWorkoutCategory]  = useState(stickyFilters.workoutCategory); // main | side | accessory | legs
-  const [workoutSearch,    setWorkoutSearch]    = useState(stickyFilters.workoutSearch);
+  const [search,        setSearch]        = useState(stickyFilters.search);
+  const [exFilter,      setExFilter]      = useState(stickyFilters.exFilter);
+  const [blFilter,      setBlFilter]      = useState(stickyFilters.blFilter);
+  const [blockSearch,   setBlockSearch]   = useState(stickyFilters.blockSearch);
+  const [wkFilter,      setWkFilter]      = useState(stickyFilters.wkFilter);
+  const [workoutSearch, setWorkoutSearch] = useState(stickyFilters.workoutSearch);
+  // The quick TAG sheet: { kind: 'exercise'|'block'|'workout', item }
+  const [tagging, setTagging] = useState(null);
 
   // UI
   const [loading,  setLoading]  = useState(true);
@@ -233,17 +218,11 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
   // Remember the current filters so the next mount of this screen opens where
   // this one left off.
   useEffect(() => {
-    stickyFilters.activeTab       = activeTab;
-    stickyFilters.exClassId       = exClassId;
-    stickyFilters.movFilter       = movFilter;
-    stickyFilters.search          = search;
-    stickyFilters.workoutsClassId = workoutsClassId;
-    stickyFilters.workoutCategory = workoutCategory;
-    stickyFilters.workoutSearch   = workoutSearch;
-  }, [activeTab, exClassId, movFilter, search, workoutsClassId, workoutCategory, workoutSearch]);
+    Object.assign(stickyFilters, { activeTab, exFilter, search, blFilter, blockSearch, wkFilter, workoutSearch });
+  }, [activeTab, exFilter, search, blFilter, blockSearch, wkFilter, workoutSearch]);
 
   useEffect(() => {
-    Promise.all([loadClasses(), loadExercises(), loadExampleWorkouts()])
+    Promise.all([loadExercises(), loadExampleWorkouts(), loadBlocks()])
       .finally(() => setLoading(false));
   }, []);
 
@@ -255,31 +234,17 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
       // "hip" / class / type view it started from, whatever the stack did in
       // between (pop, fresh push, or a remount).
       setActiveTab(stickyFilters.activeTab ?? 'exercises');
-      setMovFilter(stickyFilters.movFilter);
-      setSearch(stickyFilters.search);
-      setWorkoutCategory(stickyFilters.workoutCategory);
-      setWorkoutSearch(stickyFilters.workoutSearch);
       loadExercises();
       loadExampleWorkouts();
+      loadBlocks();
     });
     return unsub;
   }, [navigation]);
 
-  async function loadClasses() {
-    // One chip per class tier across jobs (see lib/galleryClasses.js).
-    const rows = await loadGalleryClasses();
-    setClasses(rows);
-    // Keep a remembered class if it still exists; otherwise fall back to the first.
-    if (rows.length > 0) {
-      setWorkoutsClassId(prev => (rows.some(r => r.id === prev) ? prev : rows[0].id));
-      setExClassId(prev => (rows.some(r => r.id === prev) ? prev : null));
-    }
-  }
-
   async function loadExercises() {
     const { data } = await supabase
       .from('exercises_gallery')
-      .select('id, name, movement_type, youtube_url, video_url, description, coaching_cues, min_class_order, class_orders')
+      .select('*')   // * — type_key / skill exist only once the 20261130 SQL ran
       .order('name', { ascending: true });
     setExercises(data ?? []);
   }
@@ -287,10 +252,33 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
   async function loadExampleWorkouts() {
     const { data } = await supabase
       .from('gallery_example_workouts')
-      .select('id, title, description, class_order, class_orders, exercises, branches, category')
-      .order('class_order', { ascending: true })
+      .select('*')
       .order('created_at', { ascending: true });
     setExampleWorkouts(data ?? []);
+  }
+
+  async function loadBlocks() {
+    const { data, error } = await supabase.from('gallery_blocks').select('*').order('name', { ascending: true });
+    setBlocksError(error ? 'Blocks need the new SQL — run supabase/migrations/20261130_types_skills_blocks.sql.' : null);
+    setBlocks(data ?? []);
+  }
+
+  async function handleDeleteBlock(block) {
+    const { error } = await supabase.from('gallery_blocks').delete().eq('id', block.id);
+    if (!error) setBlocks(prev => prev.filter(b => b.id !== block.id));
+  }
+
+  // Quick TAG sheet save: name + type + skill on any library item.
+  async function saveTag({ name, type, skill }) {
+    const { kind, item } = tagging;
+    const table = kind === 'exercise' ? 'exercises_gallery' : kind === 'block' ? 'gallery_blocks' : 'gallery_example_workouts';
+    const patch = kind === 'exercise' ? { type_key: type, skill }
+      : kind === 'block' ? { name: name.trim() || item.name, type_key: type, skill }
+      : { title: (name.trim() || item.title).toUpperCase(), category: type ?? item.category, skill };
+    const { error } = await supabase.from(table).update(patch).eq('id', item.id);
+    if (error) { notify(`Couldn't save: ${error.message}`); return; }
+    setTagging(null);
+    if (kind === 'exercise') loadExercises(); else if (kind === 'block') loadBlocks(); else loadExampleWorkouts();
   }
 
   // ── Delete handlers ──────────────────────────────────────────────────────────
@@ -357,45 +345,37 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
 
   // ── Derived state ────────────────────────────────────────────────────────────
 
-  const selectedExClass = useMemo(
-    () => classes.find(c => c.id === exClassId) ?? null,
-    [classes, exClassId]
-  );
-
   const filteredExercises = useMemo(() => {
-    let result = exercises;
-    if (selectedExClass) {
-      result = result.filter(e => {
-        const set = e.class_orders
-          ?? (e.min_class_order != null ? [e.min_class_order] : null);
-        // null/empty = targets all classes.
-        return !set || set.length === 0 || set.includes(selectedExClass.order_index);
-      });
-    }
-    if (movFilter !== 'All') result = result.filter(e => e.movement_type === movFilter);
-    if (search.trim())        result = result.filter(e =>
-      e.name.toLowerCase().includes(search.toLowerCase())
-    );
-    return result;
-  }, [exercises, selectedExClass, movFilter, search]);
+    const q = search.trim().toLowerCase();
+    return exercises.filter(e => {
+      if (exFilter.type && typeOfExercise(e) !== exFilter.type) return false;
+      if (exFilter.skill && e.skill !== exFilter.skill) return false;
+      if (q && !e.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [exercises, exFilter, search]);
 
-  const workoutsClass = useMemo(
-    () => classes.find(c => c.id === workoutsClassId) ?? classes[0] ?? null,
-    [classes, workoutsClassId]
-  );
+  const shownBlocks = useMemo(() => {
+    const q = blockSearch.trim().toLowerCase();
+    return blocks.filter(b => {
+      if (blFilter.type && b.type_key !== blFilter.type) return false;
+      if (blFilter.skill && b.skill !== blFilter.skill) return false;
+      if (q && !(b.name ?? '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [blocks, blFilter, blockSearch]);
 
   const shownWorkouts = useMemo(() => {
-    const idx = workoutsClass?.order_index ?? 0;
     const q = workoutSearch.trim().toLowerCase();
     return exampleWorkouts.filter(w => {
-      const set = w.class_orders ?? (w.class_order != null ? [w.class_order] : []);
-      // Rows predating the category column default to 'main'.
-      const cat = w.category ?? 'main';
-      if (!(set.includes(idx) && cat === workoutCategory)) return false;
+      if (wkFilter.type === '__unsorted') { if (isNewType(w.category)) return false; }
+      else if (wkFilter.type && w.category !== wkFilter.type) return false;
+      if (wkFilter.skill && w.skill !== wkFilter.skill) return false;
       if (q && !(w.title ?? '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [exampleWorkouts, workoutsClass, workoutCategory, workoutSearch]);
+  }, [exampleWorkouts, wkFilter, workoutSearch]);
+  const unsortedCount = exampleWorkouts.filter(w => !isNewType(w.category)).length;
 
   // ── Selection-mode handlers ──────────────────────────────────────────────────
 
@@ -432,9 +412,7 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
           )}
           <View style={styles.selCardBody}>
             <Text style={styles.selExName} numberOfLines={2}>{item.name}</Text>
-            <View style={styles.typeBadge}>
-              <Text style={styles.typeText}>{(item.movement_type ?? '').toUpperCase()}</Text>
-            </View>
+            <TypeSkillTag type={typeOfExercise(item)} skill={item.skill} />
           </View>
         </TouchableOpacity>
         <TouchableOpacity
@@ -462,6 +440,13 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
           <Text style={styles.browseExName} numberOfLines={2}>{item.name}</Text>
         </TouchableOpacity>
 
+        <View style={styles.exTagWrap}>
+          <TypeSkillTag type={typeOfExercise(item)} skill={item.skill} />
+        </View>
+        <TouchableOpacity style={styles.exTagBtn} onPress={() => setTagging({ kind: 'exercise', item })}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+          <Text style={styles.cardTagText}>TAG</Text>
+        </TouchableOpacity>
         {/* Delete button — admin browse only */}
         <TouchableOpacity
           style={[styles.exDeleteBtn, deletingId === item.id && styles.exDeleteBtnBusy]}
@@ -516,15 +501,24 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
             <View style={{ width: 48 }} />
           )
         ) : (
-          <TouchableOpacity
-            style={styles.navBtn}
-            onPress={() => activeTab === 'workouts'
-              ? navigation.navigate('AddExampleWorkout', { defaultClassOrder: workoutsClass?.order_index ?? 0, defaultCategory: workoutCategory })
-              : navigation.navigate('AddExercise')}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.addNewText}>+ NEW</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {activeTab !== 'exercises' && (
+              <TouchableOpacity style={[styles.navBtn, styles.buildBtn]} onPress={() => navigation.navigate('WorkoutBuilder')} activeOpacity={0.85}>
+                <Text style={[styles.addNewText, { color: '#050912' }]}>BUILD</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.navBtn}
+              onPress={() => activeTab === 'workouts'
+                ? navigation.navigate('AddExampleWorkout', { defaultType: isNewType(wkFilter.type) ? wkFilter.type : 'pull', defaultSkill: wkFilter.skill })
+                : activeTab === 'blocks'
+                  ? navigation.navigate('AddExampleWorkout', { mode: 'block', defaultType: blFilter.type ?? 'pull', defaultSkill: blFilter.skill })
+                  : navigation.navigate('AddExercise')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.addNewText}>+ NEW</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -537,6 +531,14 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
           >
             <Text style={[styles.tabText, activeTab === 'exercises' && styles.tabTextActive]}>
               EXERCISES
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tab, activeTab === 'blocks' && styles.tabActive]}
+            onPress={() => setActiveTab('blocks')}
+          >
+            <Text style={[styles.tabText, activeTab === 'blocks' && styles.tabTextActive]}>
+              BLOCKS
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -554,19 +556,8 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
 
         /* ─────────── SELECTION MODE (fill, scrollable) ─────────── */
         <>
-          <Text style={styles.sectionLabel}>TYPE</Text>
-          <View style={styles.chipWrap}>
-            {MOVEMENT_TYPES.map(f => (
-              <TouchableOpacity
-                key={f}
-                style={[styles.chip, movFilter === f && styles.chipActive]}
-                onPress={() => setMovFilter(f)}
-              >
-                <Text style={[styles.chipText, movFilter === f && styles.chipTextActive]}>
-                  {f.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.filterBox}>
+            <TypeSkillPicker value={exFilter} onChange={setExFilter} compact />
           </View>
 
           <View style={styles.searchWrap}>
@@ -612,22 +603,8 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
         /* Flexible body: fills the card below the tab bar, so the grid runs all
            the way to the bottom edge instead of stopping short. */
         <View style={styles.tabBody}>
-          <Text style={styles.sectionLabel}>CLASS</Text>
-          <ClassChips classes={classes} selectedId={exClassId} onSelect={setExClassId} showAll />
-
-          <Text style={styles.sectionLabel}>TYPE</Text>
-          <View style={styles.chipWrap}>
-            {MOVEMENT_TYPES.map(f => (
-              <TouchableOpacity
-                key={f}
-                style={[styles.chip, movFilter === f && styles.chipActive]}
-                onPress={() => setMovFilter(f)}
-              >
-                <Text style={[styles.chipText, movFilter === f && styles.chipTextActive]}>
-                  {f.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.filterBox}>
+            <TypeSkillPicker value={exFilter} onChange={setExFilter} />
           </View>
 
           <View style={styles.searchWrap}>
@@ -664,42 +641,53 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
 
       ) : (
 
+        activeTab === 'blocks' ? (
+        /* ─────────── BLOCKS TAB ─────────── */
+        <View style={styles.tabBody}>
+          <View style={styles.filterBox}>
+            <TypeSkillPicker value={blFilter} onChange={setBlFilter} />
+          </View>
+          <View style={styles.searchWrap}>
+            <TextInput style={styles.search} placeholder="Search blocks..." placeholderTextColor={SL.muted}
+              value={blockSearch} onChangeText={setBlockSearch} />
+          </View>
+          <View style={styles.gridArea}>
+            <ScrollView style={styles.gridScroll} contentContainerStyle={styles.workoutsList} showsVerticalScrollIndicator={false}>
+              {blocksError ? (
+                <View style={styles.emptyBox}><Text style={styles.empty}>{blocksError}</Text></View>
+              ) : shownBlocks.length === 0 ? (
+                <View style={styles.emptyBox}>
+                  <Text style={styles.empty}>No blocks here yet.</Text>
+                  <Text style={styles.emptyHint}>Tap + NEW to make one — a short set of exercises for one skill.</Text>
+                </View>
+              ) : (
+                <View style={wide && styles.workoutsWrapWide}>
+                  {shownBlocks.map(b => (
+                    <View key={b.id} style={wide && styles.workoutColWide}>
+                      <WorkoutCard
+                        workout={{ ...b, title: b.name, category: b.type_key }}
+                        subtitle={(b.exercises ?? []).map(e => e.name).join(' · ')}
+                        onOpen={() => navigation.navigate('AddExampleWorkout', { mode: 'block', block: b })}
+                        onEdit={() => navigation.navigate('AddExampleWorkout', { mode: 'block', block: b })}
+                        onTag={() => setTagging({ kind: 'block', item: b })}
+                        onDelete={() => handleDeleteBlock({ ...b, title: b.name })}
+                      />
+                    </View>
+                  ))}
+                </View>
+              )}
+              <View style={{ height: 40 }} />
+            </ScrollView>
+          </View>
+        </View>
+        ) : (
         /* ─────────── EXAMPLE WORKOUTS TAB ─────────── */
         <View style={styles.tabBody}>
-          {/* Class selector — workout creation now lives in the header + NEW */}
-          <Text style={styles.sectionLabel}>CLASS</Text>
-          <View style={styles.workoutsTopRow}>
-            <ClassChips
-              classes={classes}
-              selectedId={workoutsClassId}
-              onSelect={id => { setWorkoutsClassId(id ?? classes[0]?.id); setExpandedWorkout(null); }}
-              showAll={false}
-            />
-          </View>
-
-          {/* Goal filter within the class — categories mirror the workout builder
-              (AddExampleWorkoutScreen): STATIC / SIDE QUEST / ACCESSORIES. */}
-          <Text style={styles.sectionLabel}>GOAL</Text>
-          <View style={styles.chipWrap}>
-            {[
-              { k: 'main',      l: 'STATIC' },
-              { k: 'side',      l: 'SIDE QUEST' },
-              { k: 'handstand', l: 'HANDSTAND' },
-              { k: 'accessory', l: 'ACCESSORIES' },
-              { k: 'legs',      l: 'LEGS' },
-              { k: 'imaginary', l: 'IMAGINARY' },
-              { k: 'dynamic',   l: 'DYNAMIC' },
-            ].map(c => (
-              <TouchableOpacity
-                key={c.k}
-                style={[styles.chip, workoutCategory === c.k && styles.chipActive]}
-                onPress={() => { setWorkoutCategory(c.k); setExpandedWorkout(null); }}
-              >
-                <Text style={[styles.chipText, workoutCategory === c.k && styles.chipTextActive]}>
-                  {c.l}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.filterBox}>
+            <TypeSkillPicker value={wkFilter} onChange={setWkFilter} withExtra withUnsorted={unsortedCount > 0} />
+            {unsortedCount > 0 && wkFilter.type !== '__unsorted' && (
+              <Text style={styles.unsortedHint}>{unsortedCount} workout{unsortedCount === 1 ? '' : 's'} still UNSORTED — tap UNSORTED, then TAG each one.</Text>
+            )}
           </View>
 
           <View style={styles.searchWrap}>
@@ -729,7 +717,7 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
                     ) : (
                       <>
                         <Text style={styles.empty}>No example workouts yet.</Text>
-                        <Text style={styles.emptyHint}>Tap + NEW to create one for this class.</Text>
+                        <Text style={styles.emptyHint}>Tap + NEW to create one, or BUILD one from blocks.</Text>
                       </>
                     )}
                   </View>
@@ -741,6 +729,7 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
                           workout={workout}
                           onOpen={() => navigation.navigate('WorkoutDetail', { preview: workout })}
                           onEdit={() => navigation.navigate('AddExampleWorkout', { workout })}
+                          onTag={() => setTagging({ kind: 'workout', item: workout })}
                           onDelete={() => handleDeleteWorkout(workout)}
                         />
                       </View>
@@ -752,9 +741,44 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
             )}
           </View>
         </View>
+        )
       )}
+      {tagging && <TagSheet tagging={tagging} onClose={() => setTagging(null)} onSave={saveTag} />}
     </View>
     </ScreenFrame>
+  );
+}
+
+// ─── Quick TAG sheet ──────────────────────────────────────────────────────────
+// Rename (blocks / workouts) + TYPE + SKILL in one small in-screen sheet.
+function TagSheet({ tagging, onClose, onSave }) {
+  const { kind, item } = tagging;
+  const startType = kind === 'exercise' ? typeOfExercise(item) : kind === 'block' ? item.type_key : (isNewType(item.category) ? item.category : null);
+  const [name, setName] = useState(kind === 'block' ? item.name : kind === 'workout' ? item.title : item.name);
+  const [val, setVal] = useState({ type: startType ?? null, skill: item.skill ?? null });
+  const [busy, setBusy] = useState(false);
+  return (
+    <View style={styles.sheetOverlay}>
+      <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+      <View style={styles.sheet}>
+        <Text style={styles.sheetTitle}>{kind === 'exercise' ? 'TAG EXERCISE' : kind === 'block' ? 'TAG BLOCK' : 'TAG WORKOUT'}</Text>
+        {kind === 'exercise' ? (
+          <Text style={styles.sheetName}>{item.name}</Text>
+        ) : (
+          <TextInput style={styles.sheetInput} value={name} onChangeText={setName}
+            autoCapitalize={kind === 'workout' ? 'characters' : 'sentences'} placeholderTextColor={SL.muted} placeholder="Name" />
+        )}
+        <Text style={styles.sheetLabel}>TYPE · SKILL</Text>
+        <TypeSkillPicker mode="edit" value={val} onChange={setVal} withExtra={kind === 'workout'} />
+        <View style={styles.sheetBtns}>
+          <TouchableOpacity style={styles.sheetCancel} onPress={onClose}><Text style={styles.sheetCancelText}>CANCEL</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sheetSave, (!val.type || busy) && { opacity: 0.5 }]} disabled={!val.type || busy}
+            onPress={async () => { setBusy(true); await onSave({ name, type: val.type, skill: val.skill }); setBusy(false); }}>
+            <Text style={styles.sheetSaveText}>{busy ? 'SAVING…' : 'SAVE'}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -773,6 +797,24 @@ function getYouTubeId(url) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SL.bg },
+  filterBox: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 6 },
+  unsortedHint: { fontFamily: F.roundSemi, fontSize: 13, color: '#FF8A9B', marginTop: 10 },
+  buildBtn: { backgroundColor: '#9EE7FF', borderColor: '#9EE7FF' },
+  cardTagBtn: { height: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: '#7F9AB5', justifyContent: 'center', alignItems: 'center' },
+  cardTagText: { fontFamily: F.round, fontSize: 12, letterSpacing: 1.5, color: '#C9D8E8' },
+  exTagWrap: { position: 'absolute', left: 10, bottom: 8 },
+  exTagBtn: { position: 'absolute', top: 10, left: 10, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: '#7F9AB5', backgroundColor: 'rgba(7,13,26,0.9)' },
+  sheetOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,5,12,0.85)', alignItems: 'center', justifyContent: 'center', padding: 18, zIndex: 60 },
+  sheet: { width: '100%', maxWidth: 560, backgroundColor: SL.panel, borderWidth: 1, borderColor: '#2a4a6c', borderRadius: 28, padding: 20, gap: 12 },
+  sheetTitle: { fontFamily: F.round, fontSize: 14, letterSpacing: 3, color: '#9EE7FF', textAlign: 'center' },
+  sheetName: { fontFamily: F.round, fontSize: 18, color: SL.text, textAlign: 'center' },
+  sheetInput: { fontFamily: F.round, fontSize: 17, color: SL.text, borderWidth: 1.5, borderColor: SL.border, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, backgroundColor: SL.bg },
+  sheetLabel: { fontFamily: F.round, fontSize: 11, letterSpacing: 2.5, color: '#7F9AB5', marginTop: 4 },
+  sheetBtns: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  sheetCancel: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, borderWidth: 1.5, borderColor: SL.border },
+  sheetCancelText: { fontFamily: F.round, fontSize: 13, letterSpacing: 2, color: '#7F9AB5' },
+  sheetSave: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, backgroundColor: '#9EE7FF' },
+  sheetSaveText: { fontFamily: F.round, fontSize: 13, letterSpacing: 2, color: SL.bg },
 
   // ── Header ───────────────────────────────────────────────────────────────────
 
@@ -945,7 +987,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingTop: 34,
+    paddingBottom: 30,
   },
 
   // Icon placeholder for exercises with no thumbnail (selection cards).
@@ -1017,12 +1060,12 @@ const styles = StyleSheet.create({
   workoutColWide:   { width: '49%' },
   workoutCard: {
     backgroundColor: SL.panel, borderWidth: 1.5, borderColor: SL.border,
-    borderRadius: 4, marginBottom: 14, overflow: 'hidden',
+    borderRadius: 24, marginBottom: 14, overflow: 'hidden',
   },
   workoutCardHeader: {
     flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12,
   },
-  workoutCardLeft: { flex: 1 },
+  workoutCardLeft: { flex: 1, gap: 6 },
   workoutCardActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   workoutTitle: {
     fontFamily: F.heading, fontSize: 22, color: SL.text,
