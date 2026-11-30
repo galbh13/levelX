@@ -177,10 +177,21 @@ export const QUESTS = [
     ['1 Pike Push-Up', 1], ['3 Pike Push-Ups', 1], ['5 Pike Push-Ups', 1], ['8 Pike Push-Ups', 2],
     ['3 Elevated Pike Push-Ups', 2], ['5 Elevated Pike Push-Ups', 2], ['8 Elevated Pike Push-Ups', 2],
   ], { requires: [at('push_up', '15 Push-Ups')] }),
-  q('hspu', 'push', 'main', 'HSPU WALL', [
-    ['1 Wall HSPU', 2], ['2 Wall HSPU', 3], ['3 Wall HSPU', 3], ['5 Wall HSPU', 3], ['8 Wall HSPU', 4],
-    ['12 Wall HSPU', 4],
-  ], { requires: [at('pike_pu', '8 Pike Push-Ups')] }),
+  // HSPU (Gal, 2026-12-01) — WALL + FREESTANDING in ONE quest. WALL runs to 12;
+  // at 5 Wall HSPU it SPLITS: FREESTANDING opens with Bent Arm Press (same tier
+  // as 5 Wall HSPU), then the freestanding ladder. Ids hspu.1–6 = wall (unchanged),
+  // hspu.7 = bent arm press, hspu.8–15 = the old fs_hspu.1–8 (SQL moves them).
+  q('hspu', 'push', 'main', 'HSPU', {
+    'WALL': [
+      ['1 Wall HSPU', 2], ['2 Wall HSPU', 3], ['3 Wall HSPU', 3], ['5 Wall HSPU', 3], ['8 Wall HSPU', 4],
+      ['12 Wall HSPU', 4],
+    ],
+    'FREESTANDING': { from: ['WALL', '5 Wall HSPU'], steps: [
+      ['Bent Arm Press', 3],
+      ['1 HSPU', 3], ['2 HSPU', 3], ['3 HSPU', 3], ['5 HSPU', 3],
+      ['8 HSPU', 4], ['12 HSPU', 4], ['16 HSPU', 5], ['20 HSPU', 5],
+    ] },
+  }, { requires: [at('pike_pu', '8 Pike Push-Ups')] }),
   // Opens nothing yet — room for a future unlock.
   q('archer_pu', 'push', 'side', 'ARCHER PUSH-UP', [
     ['1 Knee Archer Push-Up each side', 1], ['3 Knee Archer Push-Ups each side', 2],
@@ -213,12 +224,6 @@ export const QUESTS = [
       ['Freestanding 60 sec', 4], ['Freestanding 90 sec', 4], ['Freestanding 120 sec', 5],
     ] },
   }),
-  // Freestanding HSPU is a BALANCE skill (Gal, 2026-11-29): the wall ladder
-  // (PUSH) plus a real freestanding hold open it.
-  q('fs_hspu', 'balance', 'main', 'FREESTANDING HSPU', [
-    ['1 HSPU', 3], ['2 HSPU', 3], ['3 HSPU', 3], ['5 HSPU', 3],
-    ['8 HSPU', 4], ['12 HSPU', 4], ['16 HSPU', 5], ['20 HSPU', 5],
-  ], { requires: [at('hspu', '5 Wall HSPU')] }),
   // ── Back from the old handstand job (Gal, 2026-11-29). Steps = the old
   // versions; tiers + requirements are PLACEHOLDERS until Gal rates them.
   q('straddle_press', 'balance', 'side', 'STRADDLE PRESS', [
