@@ -13,6 +13,12 @@ import {
 } from '../lib/invites';
 import { DEFAULT_JOB } from '../lib/jobs';
 import { F } from '../constants/fonts';
+// NEW SKILL SYSTEM (Gal, 2026-11-30): the roster shows each player's RANK orb
+// (E…SS, tier colour, ring = progress to the next rank) instead of the old
+// prestige gem with a roman numeral. Points come from skill_draft_progress.
+import RankBadge from '../components/RankBadge';
+import { computePower } from '../lib/power';
+import { pruneDone } from '../lib/skillLibrary';
 import ScreenFrame from '../components/ScreenFrame';
 import AccountSwitchButton from '../components/AccountSwitchButton';
 import BirthdayPicker, { birthdayToISO, isPartialBirthday } from '../components/BirthdayPicker';
@@ -306,7 +312,7 @@ function InviteModal({ visible, onClose, onInvited }) {
 }
 
 // ─── Roster row ─────────────────────────────────────────────────────────────────
-function PlayerRow({ player, index, rankLabel, stars, onWorkouts, onManage }) {
+function PlayerRow({ player, index, rankLabel, power, onWorkouts, onManage }) {
   const enter = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -334,14 +340,19 @@ function PlayerRow({ player, index, rankLabel, stars, onWorkouts, onManage }) {
           <View style={styles.nameRow}>
             {/* Upper-cased here, not via textTransform: Android measures the
                 ORIGINAL text, so the wider caps got cut to "GAL BE…". */}
-            <Text style={[styles.playerName, styles.nameFlex]} numberOfLines={2}>
-              {(player.full_name || '(no name)').toUpperCase()}
-            </Text>
-            {stars > 0 ? (
-              <View style={styles.prestigeMini}>
-                <View style={styles.prestigeMiniGem} />
-                <View style={styles.prestigeMiniInner} />
-                <Text style={styles.prestigeMiniNum}>{roman(stars)}</Text>
+            <View style={styles.nameFlex}>
+              <Text style={styles.playerName} numberOfLines={2}>
+                {(player.full_name || '(no name)').toUpperCase()}
+              </Text>
+              {power ? (
+                <Text style={styles.playerPts} numberOfLines={1}>
+                  {power.total ? `${power.total.toLocaleString('en-US')} pts${power.specialty ? ` · ${power.subtitle}` : ''}` : 'Not onboarded'}
+                </Text>
+              ) : null}
+            </View>
+            {power ? (
+              <View style={styles.rankOrb}>
+                <RankBadge rank={power.rank.key} pct={power.pct} size={38} dim={!power.total} />
               </View>
             ) : null}
           </View>
@@ -369,6 +380,7 @@ export default function AdminDashboard({ navigation }) {
   const { checkups, refresh: refreshNotify } = useAdminNotify();
   const [players,    setPlayers]    = useState([]);
   const [classNames, setClassNames] = useState({}); // class_id → name
+  const [powers, setPowers] = useState({});         // player id → computePower()
   const [classOrder, setClassOrder] = useState({}); // class_id → order_index
   const [jobCounts,  setJobCounts]  = useState({}); // job → class count
   const [loading,    setLoading]    = useState(true);
@@ -420,6 +432,12 @@ export default function AdminDashboard({ navigation }) {
 
   const fetchData = useCallback(async () => {
     try {
+      // Every player's new-system steps (admin RLS reads all) → rank per player.
+      supabase.from('skill_draft_progress').select('player_id, node_id').then(({ data }) => {
+        const sets = {};
+        (data ?? []).forEach(r => { if (!sets[r.player_id]) sets[r.player_id] = new Set(); sets[r.player_id].add(r.node_id); });
+        setPowers(Object.fromEntries(Object.entries(sets).map(([id, set]) => [id, computePower(pruneDone(set))])));
+      });
       const [playersRes, classesRes] = await Promise.all([
         supabase
           .from('profiles')
@@ -586,10 +604,7 @@ export default function AdminDashboard({ navigation }) {
                   player={player}
                   index={i}
                   rankLabel={String(i + 1).padStart(2, '0')}
-                  stars={prestigeStars({
-                    orderIndex: classOrder[player.class_id] ?? 0,
-                    classCount: jobCounts[player.job ?? DEFAULT_JOB] ?? null,
-                  })}
+                  power={powers[player.id] ?? computePower(new Set())}
                   onWorkouts={() => {
                     setSelectedStudent(player);
                     navigation.navigate('WorkoutsList', { studentId: player.id });
@@ -954,8 +969,9 @@ const styles = StyleSheet.create({
     backgroundColor: SL.panel,
     borderWidth: 1.5,
     borderColor: SL.border,
-    borderRadius: 10,
+    borderRadius: 26,
     padding: 13,
+    paddingLeft: 12,
     marginBottom: 9,
     shadowColor: SL.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.18, shadowRadius: 12,
   },
@@ -963,7 +979,7 @@ const styles = StyleSheet.create({
   rankChip: {
     width: 34,
     height: 34,
-    borderRadius: 8,
+    borderRadius: 17,
     borderWidth: 1.5,
     borderColor: SL.accent,
     backgroundColor: 'rgba(74,158,191,0.08)',
@@ -987,6 +1003,8 @@ const styles = StyleSheet.create({
     color: SL.text,
     letterSpacing: 1.2,
   },
+  playerPts: { fontFamily: F.roundSemi, fontSize: 12, color: '#7F9AB5', letterSpacing: 0.5, marginTop: 2 },
+  rankOrb: { flexShrink: 0, marginLeft: 4 },
   // Prestige medallion (roster) — a gold gem holding the count as a roman numeral,
   // matching the Player Card's prestige crest. Sized to sit beside the 26px name.
   prestigeMini: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginLeft: 4 },
@@ -1035,7 +1053,7 @@ const styles = StyleSheet.create({
   rowBtn: {
     borderWidth: 1.5,
     borderColor: SL.accent,
-    borderRadius: 8,
+    borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginLeft: 8,
