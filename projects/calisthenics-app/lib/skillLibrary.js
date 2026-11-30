@@ -300,11 +300,12 @@ export const QUESTS = [
     ['5 Dragon Squats each leg', 4],
   ], 'legs'),
   // L-SIT (bar / parallettes / floor in one) lives in PUSH; it opens V-SIT, which
-  // runs on into the I-SIT (one quest, Gal 2026-11-29).
-  q('v_sit', 'function', 'side', 'V-SIT', [
+  // runs on into the I-SIT (one quest, Gal 2026-11-29). V-SIT is a PULL side quest
+  // (Gal, 2026-11-30).
+  q('v_sit', 'pull', 'side', 'V-SIT', [
     ['Tuck V-Sit 5 sec', 2], ['V-Sit 2 sec', 3], ['V-Sit 5 sec', 3], ['V-Sit 8 sec', 3],
     ['I-Sit 2 sec', 4], ['I-Sit 5 sec', 4],
-  ], { group: 'core', requires: [at('l_sit', 'Floor L-Sit 12 sec')] }),
+  ], { requires: [at('l_sit', 'Floor L-Sit 12 sec')] }),
   q('bridge', 'function', 'side', 'BRIDGE', [
     ['Bridge 2 sec', 2], ['Bridge 5 sec', 2], ['Bridge 10 sec', 2],
   ], 'mobility'),
