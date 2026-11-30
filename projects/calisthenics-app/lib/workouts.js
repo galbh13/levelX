@@ -12,11 +12,22 @@ export const WORKOUT_TYPES = [
   { k: 'push',      l: 'PUSH',      color: '#FF8A4C' },
   { k: 'balance',   l: 'BALANCE',   color: '#4FB8E8' },
   { k: 'function',  l: 'FUNCTION',  color: '#D9B65A' },
+  // FITNESS (Gal, 2026-11-30): ready-made programs that MIX branches (push-ups +
+  // pull-ups + legs…) for people who want to get fit — sorted by GOAL, not skill.
+  { k: 'fitness',   l: 'FITNESS',   color: '#FF6FB5' },
   { k: 'imaginary', l: 'IMAGINARY', color: '#A970FF' },
   { k: 'dynamic',   l: 'DYNAMIC',   color: '#FF4D4D' },
 ];
-// Exercises and blocks use only the 4 branches.
+// Exercises use only the 4 branches; blocks also FITNESS.
 export const BRANCH_TYPES = WORKOUT_TYPES.slice(0, 4);
+export const BLOCK_TYPES  = WORKOUT_TYPES.slice(0, 5);
+// The FITNESS "skills" are goals (stored in the same skill column).
+export const FITNESS_GOALS = [
+  { id: 'beginner',      name: 'BEGINNER' },
+  { id: 'get_fit',       name: 'GET FIT' },
+  { id: 'endurance',     name: 'ENDURANCE' },
+  { id: 'strength_base', name: 'STRENGTH BASE' },
+];
 export const isNewType = (k) => WORKOUT_TYPES.some(t => t.k === k);
 // An old exercise's movement_type → its TYPE (Legs / Core / Mobility /
 // Flexibility / Isolated all live under FUNCTION).
@@ -24,7 +35,7 @@ export const typeOfExercise = (e) => e?.type_key
   ?? ({ pull: 'pull', push: 'push', balance: 'balance' }[String(e?.movement_type ?? '').toLowerCase()] ?? 'function');
 
 export const WORKOUT_CATEGORIES = [
-  ...WORKOUT_TYPES.slice(0, 4),
+  ...WORKOUT_TYPES.slice(0, 5),
   { k: 'main',      l: 'STATIC',      color: '#4A9EBF' }, // ice
   { k: 'side',      l: 'SIDE QUEST',  color: '#4A9EBF' }, // ice
   { k: 'handstand', l: 'HANDSTAND',   color: '#4A9EBF' }, // ice
@@ -47,7 +58,7 @@ export function categoryMeta(cat) {
 // order, on both. Untyped rides with the training; accessories, then imaginary
 // close the list.
 // The ice types sit together, then the red dynamic, then gold, then purple.
-const BOARD_ORDER = ['balance', 'handstand', 'pull', 'push', 'main', 'side', 'function', 'legs', null, 'dynamic', 'accessory', 'imaginary'];
+const BOARD_ORDER = ['fitness', 'balance', 'handstand', 'pull', 'push', 'main', 'side', 'function', 'legs', null, 'dynamic', 'accessory', 'imaginary'];
 const UNTYPED_RANK = BOARD_ORDER.indexOf(null);
 export function categoryRank(cat) {
   const i = BOARD_ORDER.indexOf(cat ?? null);

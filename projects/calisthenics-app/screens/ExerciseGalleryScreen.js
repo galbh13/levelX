@@ -645,7 +645,7 @@ export default function ExerciseGalleryScreen({ route, navigation }) {
         /* ─────────── BLOCKS TAB ─────────── */
         <View style={styles.tabBody}>
           <View style={styles.filterBox}>
-            <TypeSkillPicker value={blFilter} onChange={setBlFilter} />
+            <TypeSkillPicker value={blFilter} onChange={setBlFilter} withFitness />
           </View>
           <View style={styles.searchWrap}>
             <TextInput style={styles.search} placeholder="Search blocks..." placeholderTextColor={SL.muted}
@@ -769,7 +769,7 @@ function TagSheet({ tagging, onClose, onSave }) {
             autoCapitalize={kind === 'workout' ? 'characters' : 'sentences'} placeholderTextColor={SL.muted} placeholder="Name" />
         )}
         <Text style={styles.sheetLabel}>TYPE · SKILL</Text>
-        <TypeSkillPicker mode="edit" value={val} onChange={setVal} withExtra={kind === 'workout'} />
+        <TypeSkillPicker mode="edit" value={val} onChange={setVal} withExtra={kind === 'workout'} withFitness={kind === 'block'} />
         <View style={styles.sheetBtns}>
           <TouchableOpacity style={styles.sheetCancel} onPress={onClose}><Text style={styles.sheetCancelText}>CANCEL</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.sheetSave, (!val.type || busy) && { opacity: 0.5 }]} disabled={!val.type || busy}

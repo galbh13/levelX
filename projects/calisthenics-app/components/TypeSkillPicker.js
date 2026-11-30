@@ -1,7 +1,7 @@
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { F } from '../constants/fonts';
 import { QUESTS } from '../lib/skillLibrary';
-import { WORKOUT_TYPES, BRANCH_TYPES } from '../lib/workouts';
+import { WORKOUT_TYPES, BRANCH_TYPES, BLOCK_TYPES, FITNESS_GOALS } from '../lib/workouts';
 
 // ─── TYPE → SKILL picker (Gal, 2026-11-30) ───────────────────────────────────
 // Replaces CLASS everywhere in the library. Row 1 = TYPE pills (the 4 branches,
@@ -14,15 +14,17 @@ import { WORKOUT_TYPES, BRANCH_TYPES } from '../lib/workouts';
 const ICE = '#9EE7FF';
 const MUTED = '#7F9AB5';
 
-export const skillsOf = (type) => QUESTS.filter(q => q.branch === type);
-export const skillName = (id) => QUESTS.find(q => q.id === id)?.name ?? null;
+// FITNESS shows GOALS in the skill row instead of quests.
+export const skillsOf = (type) => (type === 'fitness' ? FITNESS_GOALS : QUESTS.filter(q => q.branch === type));
+export const skillName = (id) => QUESTS.find(q => q.id === id)?.name ?? FITNESS_GOALS.find(g => g.id === id)?.name ?? null;
 
 export default function TypeSkillPicker({
-  value, onChange, mode = 'filter', withExtra = false, withUnsorted = false, compact = false,
+  value, onChange, mode = 'filter', withExtra = false, withFitness = false, withUnsorted = false, compact = false,
 }) {
-  const types = withExtra ? WORKOUT_TYPES : BRANCH_TYPES;
+  const types = withExtra ? WORKOUT_TYPES : withFitness ? BLOCK_TYPES : BRANCH_TYPES;
   const { type = null, skill = null } = value ?? {};
-  const skills = type && BRANCH_TYPES.some(t => t.k === type) ? skillsOf(type) : [];
+  const isGoal = type === 'fitness';
+  const skills = type && BLOCK_TYPES.some(t => t.k === type) ? skillsOf(type) : [];
   const tint = types.find(t => t.k === type)?.color ?? ICE;
 
   const pill = (key, label, on, color, onPress) => (
@@ -43,7 +45,7 @@ export default function TypeSkillPicker({
       </View>
       {skills.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.skillRow}>
-          {pill('noskill', mode === 'filter' ? 'ALL SKILLS' : 'NO SKILL', !skill, tint, () => onChange({ type, skill: null }))}
+          {pill('noskill', mode === 'filter' ? (isGoal ? 'ALL GOALS' : 'ALL SKILLS') : (isGoal ? 'NO GOAL' : 'NO SKILL'), !skill, tint, () => onChange({ type, skill: null }))}
           {skills.map(q => pill(q.id, q.name, skill === q.id, tint, () => onChange({ type, skill: q.id })))}
         </ScrollView>
       )}

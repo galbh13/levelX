@@ -441,7 +441,7 @@ export default function AddExampleWorkoutScreen({ route, navigation }) {
 
         {/* ── TYPE · SKILL ── */}
         <Text style={styles.label}>TYPE · SKILL</Text>
-        <TypeSkillPicker mode="edit" withExtra={!isBlock}
+        <TypeSkillPicker mode="edit" withExtra={!isBlock} withFitness={isBlock}
           value={{ type: isNewType(category) ? category : null, skill }}
           onChange={({ type, skill: sk }) => { setCategory(type); setSkill(sk); }} />
 

@@ -198,7 +198,7 @@ export default function WorkoutBuilderScreen({ navigation, route }) {
         <Text style={styles.paneTitle}>ADD BLOCKS</Text>
         <Text style={styles.paneCount}>{shown.length} shown</Text>
       </View>
-      <TypeSkillPicker value={filter} onChange={setFilter} compact />
+      <TypeSkillPicker value={filter} onChange={setFilter} withFitness compact />
       <TextInput value={search} onChangeText={setSearch} placeholder="Search blocks or exercises…"
         placeholderTextColor={P.muted} style={[styles.input, { marginTop: 4 }]} />
       {error ? <Text style={styles.err}>{error}</Text> : shown.length === 0 ? (
