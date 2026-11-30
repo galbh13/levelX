@@ -344,20 +344,16 @@ function PlayerRow({ player, index, rankLabel, power, onWorkouts, onManage }) {
               <Text style={styles.playerName} numberOfLines={2}>
                 {(player.full_name || '(no name)').toUpperCase()}
               </Text>
-              {power ? (
-                <Text style={styles.playerPts} numberOfLines={1}>
-                  {power.total ? `${power.total.toLocaleString('en-US')} pts${power.specialty ? ` · ${power.subtitle}` : ''}` : 'Not onboarded'}
-                </Text>
+              {power?.specialty ? (
+                <Text style={styles.playerPts} numberOfLines={1}>{power.subtitle}</Text>
               ) : null}
             </View>
-            {power ? (
-              <View style={styles.rankOrb}>
-                <RankBadge rank={power.rank.key} pct={power.pct} size={38} dim={!power.total} />
-              </View>
-            ) : null}
           </View>
         </View>
 
+        <View style={styles.rankOrb}>
+          {power ? <RankBadge rank={power.rank.key} pct={power.pct} size={38} dim={!power.total} /> : null}
+        </View>
         <TapScale onPress={onWorkouts} style={[styles.rowBtn, styles.rowBtnWorkouts]}>
           <Text style={[styles.rowBtnText, styles.rowBtnWorkoutsText]}>WORKOUTS</Text>
         </TapScale>
@@ -1004,7 +1000,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   playerPts: { fontFamily: F.roundSemi, fontSize: 12, color: '#7F9AB5', letterSpacing: 0.5, marginTop: 2 },
-  rankOrb: { flexShrink: 0, marginLeft: 4 },
+  rankOrb: { width: 44, alignItems: 'center', flexShrink: 0, marginLeft: 6 },
   // Prestige medallion (roster) — a gold gem holding the count as a roman numeral,
   // matching the Player Card's prestige crest. Sized to sit beside the 26px name.
   prestigeMini: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginLeft: 4 },
