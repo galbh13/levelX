@@ -4,6 +4,7 @@ import { NavigationContext } from '@react-navigation/native';
 import { C } from '../constants/colors';
 import { CARD_W, useAppInsets } from '../constants/layout';
 import { ShimmerFrame, BLUE } from './Shimmer';
+import { rr } from '../constants/fonts';
 import HoloBuild from './HoloBuild';
 import { consumeHoloEntry } from '../lib/holoEntry';
 
@@ -77,7 +78,7 @@ export default function ScreenFrame({ children, overlay = null, ready = true, co
   );
   const border = ghost
     ? null
-    : <ShimmerFrame style={styles.border} colors={colors} radius={18} thickness={4} duration={duration} active />;
+    : <ShimmerFrame style={styles.border} colors={colors} radius={rr(18) + (rr(18) === 18 ? 0 : 6)} thickness={4} duration={duration} active />;
 
   // When the keyboard opens, ScaledRoot (App.js) shrinks the canvas so the card
   // ends at the keyboard's top. The card's scroll gets shorter, and the field
@@ -152,12 +153,12 @@ const styles = StyleSheet.create({
   // The glow lives here (the inner clip would clip its own shadow).
   // flex: 1 → the card is always exactly as tall as the screen allows.
   frameBox: {
-    flex: 1, width: '100%', alignSelf: 'center', borderRadius: 18,
+    flex: 1, width: '100%', alignSelf: 'center', borderRadius: rr(18) === 18 ? 18 : 28,
     shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.3, shadowRadius: 18,
   },
   // The screen content, clipped to rounded corners (this is the only clip).
   contentClip: {
-    flex: 1, width: '100%', borderRadius: 18, overflow: 'hidden', backgroundColor: C.bg,
+    flex: 1, width: '100%', borderRadius: rr(18) === 18 ? 18 : 28, overflow: 'hidden', backgroundColor: C.bg,
   },
   // Default mode's inner scroll: fills the card and scrolls only when the
   // content outgrows it — so the CARD never changes size, only the content does.
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
   ghostBox: { shadowOpacity: 0 },
 
   border: {
-    ...StyleSheet.absoluteFillObject, borderRadius: 18,
+    ...StyleSheet.absoluteFillObject, borderRadius: rr(18) === 18 ? 18 : 28,
     shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 12,
   },
 });

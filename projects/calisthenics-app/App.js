@@ -15,6 +15,7 @@ import {
   Exo2_700Bold,
 } from '@expo-google-fonts/exo-2';
 import { Cinzel_700Bold, Cinzel_900Black } from '@expo-google-fonts/cinzel';
+import { Rubik_400Regular, Rubik_500Medium, Rubik_700Bold, Rubik_800ExtraBold } from '@expo-google-fonts/rubik';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { F } from './constants/fonts';
@@ -58,6 +59,12 @@ import AdminPlansScreen        from './screens/AdminPlansScreen';
 import PlayerBillingScreen     from './screens/PlayerBillingScreen';
 import TutorialsScreen         from './screens/TutorialsScreen';
 import AdminSystemScreen       from './screens/AdminSystemScreen';
+import SkillLibraryScreen      from './screens/SkillLibraryScreen';
+import SkillPreviewScreen      from './screens/SkillPreviewScreen';
+import SkillQuestScreen        from './screens/SkillQuestScreen';
+import SkillOnboardingScreen   from './screens/SkillOnboardingScreen';
+import { newSkillsLive }       from './lib/skillSystem';
+import LeaderboardScreen       from './screens/LeaderboardScreen';
 import TutorialScreen          from './screens/TutorialScreen';
 import AdminTutorialsScreen    from './screens/AdminTutorialsScreen';
 import AdminTutorialEditScreen from './screens/AdminTutorialEditScreen';
@@ -116,16 +123,27 @@ const NATIVE_SCALE = APP_NATIVE_SCALE;
 // KeyboardAvoidingView behavior="padding" and would be pushed up twice.
 // RN reports the keyboard height WITHOUT the nav bar beneath it, but the
 // edge-to-edge window extends under that bar, so the bottom inset is added back.
+// FIX (2026-11-30): on phones where Android DOES shrink the window for the
+// keyboard, subtracting the keyboard again collapsed the canvas — the search box
+// and its results vanished behind it (Gal: gallery / workouts search). So the
+// overlap is measured, not assumed: keyboard top (screenY) vs the window's
+// current bottom. Already-resized window → ~0 → nothing is taken twice.
 function useKeyboardOverlap() {
-  const [overlap, setOverlap] = useState(0);
+  const [kb, setKb] = useState(null);   // { top, height } while open
   const navBar = useSafeAreaInsets().bottom;
+  const { height: winH } = useWindowDimensions();
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
-    const show = Keyboard.addListener('keyboardDidShow', (e) => setOverlap(e?.endCoordinates?.height || 0));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setOverlap(0));
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setKb({
+      top: e?.endCoordinates?.screenY ?? null, height: e?.endCoordinates?.height || 0,
+    }));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(null));
     return () => { show.remove(); hide.remove(); };
   }, []);
-  return overlap > 0 ? overlap + navBar : 0;
+  if (!kb) return 0;
+  const measured = kb.top != null ? winH - kb.top : kb.height + navBar;
+  // Never more than the keyboard itself plus the nav bar, never negative.
+  return Math.max(0, Math.min(measured, kb.height + navBar));
 }
 
 function ScaledRoot({ children }) {
@@ -428,8 +446,11 @@ const tabStyles = StyleSheet.create({
 function SkillsNavigator() {
   return (
     <SkillsStack.Navigator screenOptions={{ headerShown: false }}>
-      <SkillsStack.Screen name="SkillsList" component={SkillsScreen} />
+      {/* NEW SKILL SYSTEM (lib/skillSystem.js): the player's own SkillPreview +
+          SkillQuest pages replace the old class page + quest tree. */}
+      <SkillsStack.Screen name="SkillsList" component={newSkillsLive ? SkillPreviewScreen : SkillsScreen} />
       <SkillsStack.Screen name="QuestTree"  component={QuestTreeScreen} />
+      <SkillsStack.Screen name="SkillQuest" component={SkillQuestScreen} />
     </SkillsStack.Navigator>
   );
 }
@@ -472,6 +493,7 @@ function PersonalNavigator() {
     <PersonalStack.Navigator screenOptions={{ headerShown: false }}>
       <PersonalStack.Screen name="PersonalList" component={PersonalScreen} />
       <PersonalStack.Screen name="HunterStatus" component={HunterStatusScreen} />
+      <PersonalStack.Screen name="Leaderboard"  component={LeaderboardScreen} />
       {/* The coach's 4-week runway, read-only here. The SAME screen is registered
           on the admin stack below, where it becomes the editor. */}
       <PersonalStack.Screen name="FourWeekPlan" component={FourWeekPlanScreen} />
@@ -526,6 +548,10 @@ function AdminNavigator() {
         <AdminStack.Screen name="Tutorials"         component={TutorialsScreen} />
         <AdminStack.Screen name="Tutorial"          component={TutorialScreen} />
         <AdminStack.Screen name="AdminSystem"       component={AdminSystemScreen} />
+        <AdminStack.Screen name="SkillLibrary"      component={SkillLibraryScreen} />
+        <AdminStack.Screen name="SkillPreview"      component={SkillPreviewScreen} />
+        <AdminStack.Screen name="SkillQuest"        component={SkillQuestScreen} />
+        <AdminStack.Screen name="SkillOnboarding"   component={SkillOnboardingScreen} />
       </AdminStack.Navigator>
       </AdminNotifyProvider>
     </CoachProvider>
@@ -678,6 +704,10 @@ export default function App() {
     Exo2_700Bold,
     Cinzel_700Bold,
     Cinzel_900Black,
+    Rubik_400Regular,
+    Rubik_500Medium,
+    Rubik_700Bold,
+    Rubik_800ExtraBold,
   });
 
   // A slow or failed font load must never brick a cold start: proceed once the

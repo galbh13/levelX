@@ -31,8 +31,8 @@ export default function ScreenHeader({
           {onBack ? <PillButton label="← BACK" onPress={onBack} size="sm" tone={backTone} /> : null}
         </View>
         <Text
-          style={[styles.title, titleStyle]}
-          numberOfLines={1}
+          style={[styles.title, String(title ?? '').length > 12 && styles.titleLong, titleStyle]}
+          numberOfLines={String(title ?? '').length > 12 ? 2 : 1}
           adjustsFontSizeToFit
           minimumFontScale={0.6}
         >{title}</Text>
@@ -55,7 +55,10 @@ const styles = StyleSheet.create({
   // overlap it — applied to BOTH slots together, or not at all (see above).
   sideLeft: { flex: 1, alignItems: 'flex-start' },
   sideRight: { flex: 1, alignItems: 'flex-end' },
-  sideReserve: { minWidth: 104 },
+  sideReserve: { minWidth: 124, flexShrink: 0 },
+  // Long titles (e.g. ONE-ARM HANDSTAND) wrap to two lines a size down instead of
+  // being cut — and never crush the BACK pill into "…".
+  titleLong: { fontSize: 22, letterSpacing: 2, lineHeight: 26 },
   title: {
     flexShrink: 1,
     minWidth: 0,

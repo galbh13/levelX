@@ -4,6 +4,11 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { F } from '../constants/fonts';
+import { newSkillsLive } from '../lib/skillSystem';
+
+// GAME LOOK (Gal, 2026-11-30): rounder cards with an even edge (no fat left
+// rail), round section icons, a softer title, pill note boxes.
+const G = newSkillsLive;
 import { C, CUE_TINTS } from '../constants/colors';
 import ScreenFrame from '../components/ScreenFrame';
 import VideoPlayer from '../components/VideoPlayer';
@@ -600,13 +605,13 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'stretch', gap: 16 },
   // Tall glowing bar beside the title, like a chapter marker.
   titleBar: {
-    width: 5, borderRadius: 3, backgroundColor: C.iceGlow,
+    width: G ? 6 : 5, borderRadius: 3, backgroundColor: C.iceGlow,
     shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.9, shadowRadius: 12,
   },
   title: {
     flex: 1,
-    fontFamily: F.heading, fontSize: 34, color: C.text,
-    letterSpacing: 2.5, textTransform: 'uppercase', lineHeight: 42,
+    fontFamily: G ? F.roundHeavy : F.heading, fontSize: 34, color: C.text,
+    letterSpacing: G ? 1.5 : 2.5, textTransform: 'uppercase', lineHeight: 42,
     textShadowColor: 'rgba(74,158,191,0.45)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 18,
   },
 
@@ -619,7 +624,7 @@ const styles = StyleSheet.create({
     shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 8,
   },
   typeText: {
-    fontFamily: F.heading, fontSize: 13, color: C.iceGlow,
+    fontFamily: G ? F.round : F.heading, fontSize: 13, color: C.iceGlow,
     letterSpacing: 3, textTransform: 'uppercase',
   },
 
@@ -638,22 +643,22 @@ const styles = StyleSheet.create({
   // rail, so each section reads as its own raised block instead of flat text.
   sectionCard: {
     backgroundColor: C.lockedBg,
-    borderWidth: 1, borderColor: C.lockedBorder, borderRadius: 18,
-    borderLeftWidth: 4, borderLeftColor: C.iceGlow,
+    borderWidth: 1, borderColor: G ? 'rgba(158,231,255,0.28)' : C.lockedBorder, borderRadius: G ? 28 : 18,
+    borderLeftWidth: G ? 1 : 4, borderLeftColor: G ? 'rgba(158,231,255,0.28)' : C.iceGlow,
     paddingHorizontal: 22, paddingVertical: 22, gap: 18,
     shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.14, shadowRadius: 16,
   },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sectionIcon: {
-    width: 30, height: 30, borderRadius: 8,
+    width: G ? 34 : 30, height: G ? 34 : 30, borderRadius: G ? 999 : 8,
     borderWidth: 1.5, borderColor: C.iceGlow, backgroundColor: 'rgba(74,158,191,0.12)',
     justifyContent: 'center', alignItems: 'center',
     shadowColor: C.iceGlow, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 6,
   },
   sectionIconText: { fontFamily: F.heading, fontSize: 16, color: C.iceGlow, marginTop: -1 },
   sectionTitle: {
-    fontFamily: F.heading, fontSize: 15, color: C.iceGlow,
-    letterSpacing: 3, textTransform: 'uppercase',
+    fontFamily: G ? F.round : F.heading, fontSize: G ? 16 : 15, color: C.iceGlow,
+    letterSpacing: G ? 2.5 : 3, textTransform: 'uppercase',
   },
 
   // Description blocks. The gap BETWEEN blocks is bigger than the gap between
@@ -704,8 +709,8 @@ const styles = StyleSheet.create({
   },
 
   noteBox: {
-    borderWidth: 1, borderColor: 'rgba(74,158,191,0.35)', borderRadius: 12,
-    backgroundColor: 'rgba(74,158,191,0.07)', padding: 14, gap: 6,
+    borderWidth: 1, borderColor: 'rgba(74,158,191,0.35)', borderRadius: G ? 22 : 12,
+    backgroundColor: 'rgba(74,158,191,0.07)', padding: G ? 16 : 14, gap: 6,
   },
   noteTag: {
     fontFamily: F.heading, fontSize: 11, color: C.iceGlow, letterSpacing: 2.4,

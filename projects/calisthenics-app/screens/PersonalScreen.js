@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import { F } from '../constants/fonts';
+import { F, rr } from '../constants/fonts';
 import { C } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import ScreenFrame from '../components/ScreenFrame';
@@ -13,6 +13,7 @@ import { useTourTarget } from '../lib/tourTargets';
 import { fetchPlanStart, planProgress } from '../lib/fourWeekPlan';
 import { israelToday } from '../lib/israelDate';
 import { uploadAvatar } from '../lib/profile';
+import { newSkillsLive } from '../lib/skillSystem';
 import { getCourses, fetchCourses, themeFor } from '../lib/systemCourses';
 
 // ─── PROFILE (player tab) ───────────────────────────────────────────────────
@@ -275,6 +276,23 @@ export default function PersonalScreen({ navigation, route }) {
                       </View>
                     </Pressable>
 
+                    {/* LEADERBOARD (ice) — every player by new-system points; tap one
+                        to see their signature move (new skill system only). */}
+                    {newSkillsLive && (
+                      <Pressable
+                        style={({ pressed }) => [styles.panel, styles.panelArena, pressed && styles.panelPressed]}
+                        onPress={() => navigation.navigate('Leaderboard')}
+                      >
+                        <View style={styles.panelHeader}>
+                          <View style={[styles.panelHeaderBar, styles.panelHeaderBarArena]} />
+                          <Text style={[styles.panelHeaderText, styles.panelHeaderTextArena, styles.panelHeaderFill]} numberOfLines={1}>
+                            LEADERBOARD
+                          </Text>
+                          <Text style={[styles.panelArrow, { color: '#FF7AD9' }]}>›</Text>
+                        </View>
+                      </Pressable>
+                    )}
+
                     {/* 4-WEEK PLAN (ember) — the special node. The coach's
                         onboarding runway; the admin copy of this screen is also
                         where the coach WRITES it, which is why the node carries
@@ -413,7 +431,7 @@ const styles = StyleSheet.create({
   panels: { marginTop: 26, gap: 18 },
   panel: {
     backgroundColor: PANEL,
-    borderWidth: 1.5, borderColor: BORDER, borderRadius: 12,
+    borderWidth: 1.5, borderColor: BORDER, borderRadius: rr(12),
     paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18,
     shadowColor: ACCENT, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.18, shadowRadius: 16,
   },
@@ -429,6 +447,10 @@ const styles = StyleSheet.create({
   // that read only "[coming soon...]"). Each panel opts INTO the fill instead.
   panelHeaderText: { fontFamily: F.heading, fontSize: 22, color: ACCENT, letterSpacing: 1 },
   panelHeaderFill: { flex: 1 },
+  // LEADERBOARD = the ARENA colours (violet → magenta), its own identity.
+  panelArena:          { borderColor: 'rgba(180,140,255,0.55)', backgroundColor: 'rgba(120,70,220,0.08)', shadowColor: '#B48CFF', shadowOpacity: 0.3 },
+  panelHeaderBarArena: { backgroundColor: '#FF7AD9', shadowColor: '#FF7AD9' },
+  panelHeaderTextArena:{ color: '#D9C2FF', textShadowColor: 'rgba(180,140,255,0.7)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 10 },
 
   // A panel that GOES somewhere — same box, a chevron instead of a chip, and a
   // press state. The Player Card is the one of the four that opens a screen (the

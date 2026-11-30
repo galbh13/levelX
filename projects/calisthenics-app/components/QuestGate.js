@@ -6,6 +6,12 @@ import { F } from '../constants/fonts';
 import { ShimmerFrame, ShimmerText } from './Shimmer';
 import { GearLine } from './CoachText';
 import { splitGear } from '../lib/gear';
+import { newSkillsLive } from '../lib/skillSystem';
+
+// GAME LOOK (Gal, 2026-11-30, follows lib/skillSystem.js): no "WORKOUT ALERT"
+// header, no corner brackets, a rounder frame, the type tag on top, and ONE big
+// solid round button — "LET'S GO" (or "RESUME") — instead of "▶ ENTER / WORKOUT MODE".
+const G = newSkillsLive;
 
 // ─── Mission launcher ───────────────────────────────────────────────────────
 // Replaces the old red-gate portal. Tapping today's mission no longer opens a
@@ -142,7 +148,22 @@ export default function QuestGate({
               <View style={[styles.scanWash, { backgroundColor: hot }]} />
             </Animated.View>
 
-            {/* Header — the system announcing itself. */}
+            {/* Header — the system announcing itself (old look only). */}
+            {G ? (
+              <>
+                {live && (
+                  <View style={[styles.gLive, { borderColor: hot, backgroundColor: hot + '1A' }]}>
+                    <Animated.View style={[styles.headerDot, { backgroundColor: hot, shadowColor: hot, opacity: dotO, transform: [{ scale: dotS }] }]} />
+                    <Text style={[styles.gLiveText, { color: hot }]}>IN PROGRESS</Text>
+                  </View>
+                )}
+                {!!tagLabel && (
+                  <View style={[styles.tag, styles.gTagTop, { borderColor: hot + '77', backgroundColor: hot + '14' }]}>
+                    <Text style={[styles.tagText, { color: hot }]}>{tagLabel}</Text>
+                  </View>
+                )}
+              </>
+            ) : (<>
             <View style={styles.headerRow}>
               <Animated.View
                 style={[styles.headerDot, { backgroundColor: hot, shadowColor: hot, opacity: dotO, transform: [{ scale: dotS }] }]}
@@ -152,6 +173,7 @@ export default function QuestGate({
               </Text>
             </View>
             <View style={styles.headerRule} />
+            </>)}
 
             <Text
               style={[styles.title, { textShadowColor: hot + '99' }]}
@@ -170,13 +192,21 @@ export default function QuestGate({
             )}
             <GearLine items={gear} />
 
-            {!!tagLabel && (
+            {!G && !!tagLabel && (
               <View style={[styles.tag, { borderColor: hot + '77', backgroundColor: hot + '14' }]}>
                 <Text style={[styles.tagText, { color: hot }]}>{tagLabel}</Text>
               </View>
             )}
 
             {/* The one hot control on the panel. */}
+            {G ? (
+              <Pressable
+                style={({ pressed }) => [styles.gGo, { backgroundColor: hot, shadowColor: hot }, pressed && styles.enterBtnPressed]}
+                onPress={onEnter}
+              >
+                <Text style={styles.gGoText}>{live ? 'RESUME' : "LET'S GO"}</Text>
+              </Pressable>
+            ) : (
             <Pressable
               style={({ pressed }) => [
                 styles.enterBtn,
@@ -195,28 +225,31 @@ export default function QuestGate({
                 WORKOUT MODE
               </Text>
             </Pressable>
+            )}
 
             <Pressable
               onPress={onClose}
               style={styles.closeBtn}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Text style={styles.closeText}>DISMISS</Text>
+              <Text style={[styles.closeText, G && styles.gClose]}>{G ? 'NOT NOW' : 'DISMISS'}</Text>
             </Pressable>
           </View>
 
           {/* Corner brackets — drawn over the frame, locking on as it opens. */}
+          {!G && <>
           <Animated.View pointerEvents="none" style={[styles.br, styles.brTL, { borderColor: hot }, kick(1, 1)]} />
           <Animated.View pointerEvents="none" style={[styles.br, styles.brTR, { borderColor: hot }, kick(-1, 1)]} />
           <Animated.View pointerEvents="none" style={[styles.br, styles.brBL, { borderColor: hot }, kick(1, -1)]} />
           <Animated.View pointerEvents="none" style={[styles.br, styles.brBR, { borderColor: hot }, kick(-1, -1)]} />
+          </>}
 
           {/* Live shimmer border in the mission's colour — the panel's signature. */}
           <ShimmerFrame
             style={styles.border}
             colors={frameColors}
-            radius={22}
-            thickness={2.5}
+            radius={R}
+            thickness={G ? 3 : 2.5}
             duration={4200}
             active={!!visible}
           />
@@ -226,7 +259,7 @@ export default function QuestGate({
   );
 }
 
-const R = 22;
+const R = G ? 34 : 22;
 
 const styles = StyleSheet.create({
   overlay: {
@@ -349,6 +382,15 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
+  gLive: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginBottom: 12 },
+  gLiveText: { fontFamily: F.round, fontSize: 11, letterSpacing: 2.5 },
+  gTagTop: { marginTop: 0, marginBottom: 14 },
+  gGo: {
+    alignSelf: 'stretch', marginTop: 26, paddingVertical: 17, borderRadius: 999, alignItems: 'center',
+    shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.8, shadowRadius: 20,
+  },
+  gGoText: { fontFamily: F.roundHeavy, fontSize: 22, letterSpacing: 3, color: '#050912' },
+  gClose: { fontFamily: F.round, letterSpacing: 2.5 },
   closeBtn: { marginTop: 16, paddingVertical: 6, paddingHorizontal: 18 },
   closeText: {
     fontFamily: F.body,

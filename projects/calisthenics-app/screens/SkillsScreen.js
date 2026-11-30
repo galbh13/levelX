@@ -1299,6 +1299,7 @@ export default function SkillsScreen({ navigation, route }) {
       {/* Admin-as-coach: a BACK pill to return to the player roster. The player's
           own Skills tab has no param, so this never shows there. */}
       {overrideStudentId && (
+        <View style={styles.adminTopRow}>
         <TouchableOpacity
           style={styles.adminBack}
           onPress={() => navigation.goBack()}
@@ -1306,6 +1307,16 @@ export default function SkillsScreen({ navigation, route }) {
         >
           <Text style={styles.adminBackText}>← BACK</Text>
         </TouchableOpacity>
+        {/* DRAFT: the new 4-branch skills page for this player (admin-only route,
+            skill_draft_* tables) — see SkillPreviewScreen. Remove at cut-over. */}
+        <TouchableOpacity
+          style={[styles.adminBack, styles.adminNewSkills]}
+          onPress={() => navigation.navigate('SkillPreview', { playerId: overrideStudentId, name: profile?.full_name?.toUpperCase() })}
+          activeOpacity={0.85}
+        >
+          <Text style={[styles.adminBackText, { color: '#9EE7FF' }]}>◆ NEW SKILLS PAGE</Text>
+        </TouchableOpacity>
+        </View>
       )}
 
       {/* ── Header ── */}
@@ -1680,6 +1691,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(74,158,191,0.10)',
     shadowColor: SL.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.45, shadowRadius: 10,
   },
+  adminTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16 },
+  adminNewSkills: { marginLeft: 0, borderColor: '#9EE7FF', backgroundColor: 'rgba(158,231,255,0.10)', shadowColor: '#9EE7FF' },
   adminBackText: {
     fontFamily: F.heading,
     fontSize: 15,

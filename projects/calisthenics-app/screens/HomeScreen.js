@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Pressable,
   Animated, Easing, useWindowDimensions, AccessibilityInfo,
 } from 'react-native';
-import { F } from '../constants/fonts';
+import { F, rr } from '../constants/fonts';
 import { supabase } from '../lib/supabase';
 import { computeLvl, computeClassMax } from '../lib/computeLvl';
 import { evaluatePrestige, prestigeStars } from '../lib/prestige';
@@ -32,6 +32,14 @@ import { lighten, rgba } from '../lib/colorMix';
 // TUTORIAL node on the PROFILE tab — so the value itself lives in
 // constants/flags.js and both read the one switch.
 import { TUTORIAL_ENABLED } from '../constants/flags';
+// NEW SKILL SYSTEM (lib/skillSystem.js): the class medallion + LEVEL card give
+// way to the new RANK card (orb, points, to-next, ladder) when the switch is on.
+import { newSkillsLive } from '../lib/skillSystem';
+import { useSkillDraft } from '../lib/skillDraft';
+import { computePower } from '../lib/power';
+import { BRANCHES } from '../lib/skillLibrary';
+import RankBadge, { rankColor, ProgressRing } from '../components/RankBadge';
+import { RankLadder, fmt as fmtPts, P as SP } from '../components/SkillParts';
 
 // EVERY typed mission glows in its own type color — the same hex the launcher
 // window wears, so the row you tap and the window that opens are one thing.
@@ -91,11 +99,44 @@ const rankType = (text) => ({
   letterSpacing: text.length >= 3 ? 0 : 1,
 });
 
+// GAME LOOK board header (Gal, 2026-11-30): a progress ring with done/total,
+// the title, and an ALL CLEAR pill once every row is done.
+function BoardHead({ title, done, total, color = SL.accent, tourRef }) {
+  const clear = total > 0 && done === total;
+  return (
+    <View style={styles.gHead}>
+      <ProgressRing size={46} width={4.5} pct={total ? done / total : 0} color={clear ? '#9EE7FF' : color}>
+        <Text style={[styles.gRingText, clear && { color: '#9EE7FF' }]}>{total ? `${done}/${total}` : '–'}</Text>
+      </ProgressRing>
+      <Text style={styles.gTitle} numberOfLines={1}>{title}</Text>
+      {clear && (
+        <View style={styles.gClear}><Text style={styles.gClearText}>ALL CLEAR</Text></View>
+      )}
+    </View>
+  );
+}
+
 // A DAILY QUESTS row, built from the TODAY'S TRAINING mission card (left rail,
 // heading font in capitals, same checkbox) so both panels read as one board.
 // The whole row is the tap target; `color` is ice for a plain daily quest and
 // the type color (purple) for an imaginary workout.
-function QuestRow({ title, done, color, onPress }) {
+function QuestRow({ title, done, color, onPress, tag }) {
+  if (newSkillsLive) return (
+    <TouchableOpacity
+      style={[styles.gRow, { borderColor: done ? color : color + '55' }, done && { backgroundColor: color + '14', shadowColor: color, shadowOpacity: 0.35 }]}
+      onPress={onPress} activeOpacity={0.8}
+    >
+      <View style={styles.gRowBody}>
+        <Text style={[styles.gRowTitle, done && styles.gRowTitleDone]} numberOfLines={2}>{(title ?? '').toUpperCase()}</Text>
+        {tag ? <Text style={[styles.gTag, { color, borderColor: color + '66' }]}>{tag}</Text> : null}
+      </View>
+      <View style={[styles.gCheck, { borderColor: color + '99' }, done && { backgroundColor: color, borderColor: color, shadowColor: color, shadowOpacity: 0.7 }]}>
+        {done && <PopCheck><Text style={styles.gCheckMark}>✓</Text></PopCheck>}
+      </View>
+      <DoneAura active={done} color={color} />
+      <ClearSweep done={done} color={color} />
+    </TouchableOpacity>
+  );
   return (
     <TouchableOpacity
       style={[
@@ -215,6 +256,12 @@ function LiveMissionCard({ workout, onOpen, tint }) {
 
 export default function HomeScreen({ navigation }) {
   const [profile,        setProfile]        = useState(null);
+  // New system: the player's own skill progress → rank.
+  const [uid, setUid] = useState(null);
+  useEffect(() => { if (newSkillsLive) supabase.auth.getUser().then(({ data }) => setUid(data?.user?.id ?? null)); }, []);
+  const skills = useSkillDraft(newSkillsLive ? uid : null);
+  const power = useMemo(() => computePower(skills.done), [skills.done]);
+  const rc = power.total ? rankColor(power.rank.key) : SP.muted;
   const [className,      setClassName]      = useState(null);
   const [workouts,       setWorkouts]       = useState([]);
   const [lvl,            setLvl]            = useState(0);
@@ -499,10 +546,11 @@ export default function HomeScreen({ navigation }) {
 
   useFocusEffect(useCallback(() => {
     fetchData();
+    if (newSkillsLive) skills.reload();
     let alive = true;
     activeSessionKeys().then(keys => { if (alive) setInProgress(new Set(keys)); });
     return () => { alive = false; };
-  }, [fetchData]));
+  }, [fetchData, skills.reload]));
 
   async function toggleDailyQuest(quest) {
     hapticTap();
@@ -707,7 +755,7 @@ export default function HomeScreen({ navigation }) {
           {/* ── Hero ── */}
           <Animated.View style={[styles.hero, d.hero, enterStyle(heroAnim)]}>
             <Text style={[styles.playerName, d.playerName]}>{profile?.full_name?.toUpperCase() ?? '—'}</Text>
-            {className && (
+            {className && !newSkillsLive && (
               <View style={[styles.crestBlock, d.crestBlock]}>
                 <View style={[styles.crest, d.crest]}>
                   {/* Rank medallion — a glowing gold gem holding the numeral. */}
@@ -745,7 +793,31 @@ export default function HomeScreen({ navigation }) {
             )}
           </Animated.View>
 
-          {/* ── LVL ── */}
+          {/* ── LVL ── (new system: the RANK card instead) */}
+          {newSkillsLive ? (
+          <Animated.View style={[styles.statsRow, d.statsRow, enterStyle(statAnim)]}>
+            <Pressable ref={tourLevelRef} collapsable={false} onPress={() => navigation.navigate('Skills')}
+              style={[styles.rankCard, { borderColor: rc + '66', shadowColor: rc }]}>
+              <View style={styles.rankTop}>
+                <RankBadge rank={power.rank.key} pct={power.pct} size={76} dim={!power.total} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.rankKick, { color: rc }]}>RANK {power.rank.key}</Text>
+                  <Text style={styles.rankPts}>{fmtPts(power.total)} <Text style={styles.rankUnit}>pts</Text></Text>
+                  <Text style={styles.rankNext} numberOfLines={1}>
+                    {power.next ? <><Text style={{ color: rc }}>{fmtPts(power.toNext)}</Text> to rank {power.next.key}</> : 'Top rank reached'}
+                  </Text>
+                </View>
+                {power.specialty && (
+                  <View style={[styles.rankCrest, { borderColor: rc + '88', backgroundColor: rc + '14' }]}>
+                    <Text style={[styles.rankCrestKick, { color: rc }]}>SPECIALIST</Text>
+                    <Text style={styles.rankCrestMain}>{BRANCHES[power.specialty.branch].label}</Text>
+                  </View>
+                )}
+              </View>
+              <RankLadder power={power} />
+            </Pressable>
+          </Animated.View>
+          ) : (
           <Animated.View style={[styles.statsRow, d.statsRow, enterStyle(statAnim)]}>
             <View ref={tourLevelRef} collapsable={false} style={[styles.statCard, d.statCard]}>
               <View style={styles.levelTopRow}>
@@ -800,6 +872,7 @@ export default function HomeScreen({ navigation }) {
               </View>
             </View>
           </Animated.View>
+          )}
 
           {/* ── Today's Missions (top) + Daily Quests (below) — one column ── */}
           <Animated.View style={[styles.sectionsRow, d.sectionsRow, enterStyle(gridAnim)]}>
@@ -808,8 +881,11 @@ export default function HomeScreen({ navigation }) {
             <View
               ref={tourMissionsRef}
               collapsable={false}
-              style={[styles.sectionPanel, d.sectionPanel]}
+              style={[styles.sectionPanel, d.sectionPanel, newSkillsLive && allDone && styles.gPanelClear]}
             >
+              {newSkillsLive ? (
+                <BoardHead title="TODAY'S TRAINING" done={missionsDone} total={missions.length} />
+              ) : (
               <View style={styles.panelHeader}>
                 <View style={styles.panelHeaderBar} />
                 <Text style={[styles.panelHeaderText, d.panelHeaderText]} numberOfLines={2} ellipsizeMode="tail">
@@ -823,7 +899,8 @@ export default function HomeScreen({ navigation }) {
                   </View>
                 )}
               </View>
-              <View style={styles.panelDivider} />
+              )}
+              {!newSkillsLive && <View style={styles.panelDivider} />}
 
               {missions.length === 0 ? (
                 showOnboarding ? (
@@ -841,7 +918,8 @@ export default function HomeScreen({ navigation }) {
                   </View>
                 ) : (
                   <View style={styles.restDay}>
-                    <Text style={[styles.restDayText, d.restDayText]}>REST DAY</Text>
+                    <Text style={[styles.restDayText, d.restDayText, newSkillsLive && styles.gRest]}>REST DAY</Text>
+                    {newSkillsLive && <Text style={styles.gRestSub}>Recover. Tomorrow you level up.</Text>}
                   </View>
                 )
               ) : (
@@ -873,6 +951,38 @@ export default function HomeScreen({ navigation }) {
                       );
                     }
                     const tc = accentFor(workout.category); // type glow, null when untyped
+                    if (newSkillsLive) {
+                      const c = tc || SL.accent;
+                      const label = categoryLabel(workout.category);
+                      return (
+                        <TouchableOpacity
+                          key={workout.overrideId ?? `tpl-${workout.id}-${mi}`}
+                          ref={mi === 0 ? tourMission1Ref : undefined}
+                          style={[styles.gRow, { borderColor: workout.completed ? c : c + '55' },
+                            workout.completed && { backgroundColor: c + '14', shadowColor: c, shadowOpacity: 0.35 }]}
+                          onPress={() => { if (!workout.completed) setActiveMission(workout); }}
+                          activeOpacity={workout.completed ? 1 : 0.8}
+                        >
+                          <View style={styles.gRowBody}>
+                            <Text style={[styles.gRowTitle, workout.completed && styles.gRowTitleDone]} numberOfLines={2}>
+                              {workout.title?.toUpperCase()}
+                            </Text>
+                            {label ? <Text style={[styles.gTag, { color: c, borderColor: c + '66' }]}>{label.toUpperCase()}</Text> : null}
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.gCheck, { borderColor: c + '99' },
+                              workout.completed && { backgroundColor: c, borderColor: c, shadowColor: c, shadowOpacity: 0.7 }]}
+                            onPress={() => toggleWorkout(workout)}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            activeOpacity={0.7}
+                          >
+                            {workout.completed && <PopCheck><Text style={styles.gCheckMark}>✓</Text></PopCheck>}
+                          </TouchableOpacity>
+                          <DoneAura active={workout.completed} color={c} />
+                          <ClearSweep done={workout.completed} color={c} />
+                        </TouchableOpacity>
+                      );
+                    }
                     return (
                     <TouchableOpacity
                       // Same key rule as the live variant above: template-derived
@@ -944,7 +1054,10 @@ export default function HomeScreen({ navigation }) {
             </View>
 
             {/* Daily Quests */}
-            <View style={[styles.sectionPanel, d.sectionPanel]}>
+            <View style={[styles.sectionPanel, d.sectionPanel, newSkillsLive && dqTotal > 0 && dqDone === dqTotal && styles.gPanelClear]}>
+              {newSkillsLive ? (
+                <BoardHead title="DAILY QUESTS" done={dqDone} total={dqTotal} color="#B48CFF" />
+              ) : (
               <View style={styles.panelHeader}>
                 <View style={styles.panelHeaderBar} />
                 <Text style={[styles.panelHeaderText, d.panelHeaderText]} numberOfLines={2} ellipsizeMode="tail">
@@ -958,7 +1071,8 @@ export default function HomeScreen({ navigation }) {
                   </View>
                 )}
               </View>
-              <View style={styles.panelDivider} />
+              )}
+              {!newSkillsLive && <View style={styles.panelDivider} />}
 
               {dqTotal > 0 ? (
                 <>
@@ -967,7 +1081,8 @@ export default function HomeScreen({ navigation }) {
                     key={q.id}
                     title={q.title}
                     done={doneTodayIds.has(q.id)}
-                    color={SL.accent}
+                    color={newSkillsLive ? '#B48CFF' : SL.accent}
+                    tag={newSkillsLive ? 'DAILY' : null}
                     onPress={() => toggleDailyQuest(q)}
                   />
                 ))}
@@ -979,6 +1094,7 @@ export default function HomeScreen({ navigation }) {
                     title={w.title}
                     done={!!w.completed}
                     color={accentFor(w.category)}
+                    tag={newSkillsLive ? 'IMAGINARY' : null}
                     onPress={() => openImaginaryQuest(w)}
                   />
                 ))}
@@ -1204,7 +1320,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 98,
     height: 98,
-    borderRadius: 14,
+    borderRadius: rr(14),
     borderWidth: 3,
     borderColor: SL.gold,
     backgroundColor: 'rgba(255,215,0,0.06)',
@@ -1220,7 +1336,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 70,
     height: 70,
-    borderRadius: 10,
+    borderRadius: rr(10),
     borderWidth: 1.5,
     borderColor: SL.gold,
     opacity: 0.4,
@@ -1261,12 +1377,26 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 20,
   },
+  // New-system RANK card (Home) — same look as the skills page rank card.
+  rankCard: {
+    flex: 1, gap: 16, backgroundColor: SL.panel, borderWidth: 1.5, borderRadius: 28,
+    paddingHorizontal: 18, paddingVertical: 18,
+    shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.3, shadowRadius: 18,
+  },
+  rankTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  rankKick: { fontFamily: F.round, fontSize: 13, letterSpacing: 2.5 },
+  rankPts: { fontFamily: F.roundHeavy, fontSize: 34, color: SL.text },
+  rankUnit: { fontFamily: F.roundSemi, fontSize: 15, color: '#7F9AB5' },
+  rankNext: { fontFamily: F.roundSemi, fontSize: 14, color: '#7F9AB5' },
+  rankCrest: { alignItems: 'center', borderWidth: 1.5, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, gap: 1 },
+  rankCrestKick: { fontFamily: F.round, fontSize: 8.5, letterSpacing: 2 },
+  rankCrestMain: { fontFamily: F.roundHeavy, fontSize: 18, letterSpacing: 1, color: SL.text },
   statCard: {
     flex: 1,
     backgroundColor: SL.panel,
     borderWidth: 1.5,
     borderColor: SL.border,
-    borderRadius: 12,
+    borderRadius: rr(12),
     paddingHorizontal: 22,
     paddingVertical: 18,
     alignItems: 'center',
@@ -1296,7 +1426,7 @@ const styles = StyleSheet.create({
   prestigePill: {
     paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: 14,
+    borderRadius: rr(14),
     borderWidth: 1,
     borderColor: SL.gold,
     backgroundColor: 'rgba(255,215,0,0.10)',
@@ -1371,6 +1501,36 @@ const styles = StyleSheet.create({
 
   // Today's Missions on top, Daily Quests below — stacked in one column,
   // each in a glowing ice-panel.
+  // ── GAME LOOK boards (newSkillsLive) ──
+  gHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  gRingText: { fontFamily: F.round, fontSize: 12, color: SL.text },
+  gTitle: { flex: 1, fontFamily: F.roundHeavy, fontSize: 22, letterSpacing: 1.5, color: SL.text },
+  gClear: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#9EE7FF',
+    shadowColor: '#9EE7FF', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.7, shadowRadius: 10 },
+  gClearText: { fontFamily: F.round, fontSize: 11, letterSpacing: 2, color: SL.bg },
+  gPanelClear: { borderColor: '#9EE7FF', shadowColor: '#9EE7FF', shadowOpacity: 0.4 },
+  gRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#060B16',
+    borderWidth: 1.5, borderRadius: 999, paddingLeft: 22, paddingRight: 10, paddingVertical: 10, marginBottom: 10,
+    overflow: 'hidden', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 12,
+  },
+  gOrb: {
+    width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+    shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 8,
+  },
+  gPlay: { fontSize: 12, marginLeft: 2 },
+  gRowBody: { flex: 1, gap: 4, alignItems: 'flex-start' },
+  gRowTitle: { fontFamily: F.round, fontSize: 17, letterSpacing: 0.5, color: SL.text },
+  gRowTitleDone: { opacity: 0.55 },
+  gTag: { fontFamily: F.round, fontSize: 9.5, letterSpacing: 1.5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
+  gCheck: {
+    width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+    shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 8,
+  },
+  gCheckMark: { fontFamily: F.roundHeavy, fontSize: 16, color: SL.bg },
+  gRest: { fontFamily: F.roundHeavy, letterSpacing: 4, color: '#7F9AB5' },
+  gRestSub: { fontFamily: F.roundSemi, fontSize: 13, color: SL.muted, marginTop: 6, textAlign: 'center' },
+
   sectionsRow: {
     flexDirection: 'column',
     alignItems: 'stretch',
@@ -1381,7 +1541,7 @@ const styles = StyleSheet.create({
     backgroundColor: SL.panel,
     borderWidth: 1.5,
     borderColor: SL.border,
-    borderRadius: 12,
+    borderRadius: newSkillsLive ? 28 : 12,
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 18,
@@ -1422,7 +1582,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 12,
+    borderRadius: rr(12),
     borderWidth: 1,
     borderColor: SL.border,
     backgroundColor: 'rgba(74,158,191,0.08)',
@@ -1543,7 +1703,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#06101f',
     borderWidth: 1.5,
     borderColor: SL.accent,
-    borderRadius: 8,
+    borderRadius: newSkillsLive ? 26 : 8,
     marginBottom: 12,
     minHeight: 74,
     overflow: 'hidden',
@@ -1551,7 +1711,7 @@ const styles = StyleSheet.create({
   // Breathing border + halo (opacity animated) sitting over the card edge.
   liveGlow: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: 8,
+    borderRadius: newSkillsLive ? 26 : 8,
     borderWidth: 1.5,
     borderColor: '#8CE0FF',
     shadowColor: SL.accent,

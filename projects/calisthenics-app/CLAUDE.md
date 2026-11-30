@@ -4,6 +4,12 @@
 - React Native + Expo (JavaScript)
 - Supabase (database + auth)
 
+## Look & design
+- `BRAND.md` = the app's current tokens and components (source of truth for code).
+- `SYSTEM_LOOK.md` = the newer, approved System look from the Instagram reels/carousels
+  (thick glowing photo frames, node step bar, quest title panel, gold unlock box) + Gal's rules.
+  Read it for any UI/design work and use it as inspiration; ask Gal before restyling shipped screens.
+
 ## Roles
 Only two roles exist: **`admin`** and **`player`** (the old `coach` and `student`
 roles were removed in the 2026-05-22 self-coach refactor; both collapsed into
@@ -298,6 +304,84 @@ former coach screens are reused **scoped to the player's own profile**:
   extra `HIDDEN_GAP` (110px) below its topological rank — it hangs off the
   bottom of the tree, so it reads as separate instead of crowding the tips.
 
+## SKILL LIBRARY — the 4-branch character builder (DRAFT, 2026-11-27)
+The next progression model, being built BEFORE any DB change (live store clients
+still run on classes/class_quests; everything ships + migrates in ONE cut-over).
+- **Four branches:** PULL · PUSH · BALANCE · FUNCTION (FUNCTION groups: legs,
+  core & accessories, mobility, flexibility). Each branch has MAIN + SIDE quests;
+  each quest is an ordered node ladder. Coach builds each player their own loadout.
+- **Points per node come from its TIER** (`TIER_POINTS` 1→5 · 2→10 · 3→20 · 4→35 ·
+  5→60; `pts` overrides one node). Branch points are per-branch; LEVEL is universal.
+- **Catalog in code, test progress in throw-away tables:** catalog =
+  [lib/skillLibrary.js](lib/skillLibrary.js); consumer = admin-only `SkillLibraryScreen`
+  (AdminDashboard → SKILL LIBRARY, route `SkillLibrary`). TESTING ON picks a player
+  (players only — the admin is NOT on the leaderboard); tapping a step writes `skill_draft_progress` (migration `20261127_skill_draft.sql`, admin-only RLS — store
+  builds never read them). No player screen reads any of it. OTA to `preview` only.
+- **Unlocks are REQUIREMENTS on the quest**: `requires: [at(quest, nodeName)]`, all
+  must be met; `any(at(…), at(…))` = one of them is enough. By NODE NAME, never index;
+  may cross branches. Trees: PULL roots AUSTRALIAN (→ ONE-ARM AUSTRALIAN) + PULL-UP
+  (8 → MUSCLE-UP + PULL-OVER side, 12 → ARCHER side, 16 → ONE-ARM PULL-UP, 20 → FRONT
+  LEVER). PUSH root PUSH-UP (15 → DIPS / PIKE / ARCHER; PIKE → HSPU). WEIGHTED DIPS removed for now (returns with per-player loads).
+  **REQUIREMENTS (Gal, 2026-11-30):** HSPU WALL ← 8 Pike Push-Ups · FS HSPU ← 5 Wall HSPU · FRONT LEVER ← 20 Pull-Ups + 1 Muscle-Up · PLANCHE ← 20 Dips + 12 Wall HSPU · L-SIT TO HS ← Freestanding 10 sec + L-Sit 8 sec · COMBOES ← 5 Tuck + 5 Straddle reps (steps say "press (or kick up)") · SEVEN ← Head to Knees rounded back · PIKE PRESS ← 1 Straddle Press + Head to Knees rounded back · STRADDLE PRESS ← Freestanding 20 sec + 8 Pike Push-Ups. The old BALANCE gate (5 Pike Push-Ups opened the whole branch) is CANCELLED — HANDSTAND, CROW, FROG, HEADSTAND open from the start. BALANCE main = ONE quest HANDSTAND with TRACKS. Tracks can BRANCH ({ from: [track, step] } — HANDSTAND: WALL → at 20 sec DISCONNECTIONS → at 5 sec FREESTANDING to 120 sec) or MERGE ({ after: [tracks] } — ONE-ARM PULL-UP: HOLD + NEGATIVES → OAPU). SkillQuestChart lays tracked quests on a row grid (`layout()`) with elbow connectors. **PHASES (Gal, 2026-11-29):** a BRANCH track REUSES a column whose track has already ended (a new PHASE: a stretched gap + "PHASE 2 · <TRACK>" pill, NO line between the phases — they are separate, Gal 2026-11-30) instead of opening a column — HANDSTAND = 2 columns: WALL → PHASE 2 FREESTANDING, DISCONNECTIONS beside (gate elbow DISC 5 sec → FREESTANDING). A SPLIT's branches (OAHS) still hang below it. **The chart is styled after QuestTreeScreen's QuestNode** (staggered rise-in, press dip, completion flash, ✓ DONE · +pts / +pts chips, padlock, breathing next step — NOT in `free` mode, STATIC SVG connectors — a done link is a solid ice line over a soft glow; the flowing energy dash was removed on Gal's call). In `free` mode steps are CAPSULES (numbered dot, filled when done — no ✓ DONE chip — name, points as plain text). FUNCTION:
+  PISTOL, DRAGON SQUAT, BAR L-SIT or DIP-BAR L-SIT → FLOOR L-SIT → V-SIT → I-SIT, BRIDGE,
+  PIKE + STRADDLE open from the start. `isUnlocked` / `questState` / `unlockedBy`.
+- Node ids `quest.n` are what the draft table stores — append steps, don't insert.
+- **LOOK (Gal, 2026-11-30): the ONBOARDING look on every skill screen** (library, SkillPreview, SkillQuest, shop tiles, chart): ROUND + game-like, Rubik (F.round/roundSemi/roundHeavy), NO corner brackets, no squares — round cards with ProgressRings, pill tabs/chips/search, TagHead section tags, KIND tints (MAIN ice · SUPER violet · SIDE steel, KIND_TINT in SkillParts), tier-coloured RankBadge + RankLadder (shared in components/SkillParts.js). Gold = unlock only (round gold toast). SYSTEM_LOOK.md brackets/Exo rules no longer apply to these screens. SHOP TILES: ring = points earned/potential (0/170), READY has NO label, LOCKED names what it needs ("8 PULL-UPS", no NEEDS word). No focus subtitle (AWAITING ORDERS etc.) under SKILLS. ACCOMPLISHED = every MAXED quest not live in a slot — incl. ones maxed in ONBOARDING without being started; partly-done ones stay in the SHOP until the player decides. ACCOMPLISHED pop-up = NAME-ONLY round lit squares (no ring, no COMPLETE); ARCHIVED (unfinished, set aside) = name + "3 of 8 steps" + thin bar, no ring. SKILLQUEST TOP = ONE pill line (Gal 2026-11-30): steps ring · START (or requirement chips, ✓/✕, none when open; no branch/kind tags, no READY text) · points plate; THE GUIDE = one small pill (coach "+ WRITE THE GUIDE", player "GUIDE · COMING SOON"); no REQUIRES panel.
+- **Loadout + player page:** coach gives a test player quests (＋ ADD on the opened
+  square → `skill_draft_loadout`, migration `20261127_skill_draft_loadout.sql`; ice dot
+  on a square = given). `OPEN … SKILLS PAGE` → route `SkillPreview`
+  ([screens/SkillPreviewScreen.js](screens/SkillPreviewScreen.js)): ONLY that player's
+  tabs MY QUESTS (only given quests: counts, next goal, squares → node chart) and SKILL SHOP (every other quest; costs nothing, DEMANDS its strength requirements — NO coach approval). Every square opens route `SkillQuest` ([screens/SkillQuestScreen.js](screens/SkillQuestScreen.js)) full screen: REQUIRES ✓/✕ + START THIS SKILL (player's own call; coach param adds an override), node chart with ONE TAP per node (not done → done incl. all above; done → undone incl. all below), LEADS TO chips, THE GUIDE slot (future coach write-up), RETURN TO SHOP (steps kept). One page, no branch tabs: AISLES in components/SkillShop.js (STRENGTH = PULL·PUSH·BALANCE; FUNCTION = LEGS·CORE·MOBILITY·FLEX).
+  Shared UI in [components/SkillParts.js](components/SkillParts.js) + SkillShop + SkillQuestChart; data hook
+  `useSkillDraft` ([lib/skillDraft.js](lib/skillDraft.js)). The LIBRARY (coach) is a compact work list: search + branch/kind filters + one row per skill (+ the test player's state); the tree view was removed.
+- **QUEST LOG (fixed MY QUESTS frame, Gal 2026-11-28):** ONE log of 4 slots for EVERYTHING (main, side,
+  function). Slots DERIVED (`arrangeSlots` = first 4 live quests by `set_at`). `slotFor` → free slot or SWAP
+  choices (swapped one → ARCHIVED). Empty slot ＋ → shop showing only startable quests. Live quest: ARCHIVE or
+  RETURN TO SHOP (two taps, steps kept); archived stays tickable + RESUME. A FINISHED quest keeps its slot until
+  ARCHIVE → ACCOMPLISHED. `skill_draft_loadout.status` active|archived. QUEST KINDS (Gal, 2026-11-29):
+  MAIN = PULL: PULL-UP, MUSCLE-UP · PUSH: PUSH-UP, DIPS, PIKE, HSPU WALL, L-SIT · BALANCE: HANDSTAND, FREESTANDING
+  HSPU. **SUPER** (`kind: 'super'`) = PLANCHE, FRONT LEVER, OAHS. Everything else (all of FUNCTION too) is SIDE. CROW / FROG / L-SIT TO HANDSTAND are PUSH side quests.
+- **GAME LOOK EVERYWHERE (Gal 2026-11-30, follows newSkillsLive):** constants/fonts.js swaps F.heading/body/bodyMed/display/displayHeavy to Rubik (400/500/700/800, all loaded in App.js) when the new system is live — every screen goes round, no Exo 2 / Cinzel; `rr(n)` (constants/fonts.js) turns mid corners (10–21) into 22 on Home, Workouts, Checkup, Personal, HunterStatus; ScreenFrame corners 18 → 28. Web keeps the old look until the switch. **LAUNCHER + WORKOUT MODE (game look):** QuestGate drops the WORKOUT ALERT header + corner brackets, frame radius 34, type TAG on top, ONE solid round "LET'S GO" / "RESUME" button, "NOT NOW"; WorkoutMode header = ring HUD (big % ring, EXERCISE + SETS pills, milestone / ALL CLEAR line), cards radius 24 with an even edge, round set checks, pill reps inputs / NOW / SKIPPED / banners. Home rows have ONE circle only (the check). **EDIT DAY (game look):** the per-date editor modal scales s() = 0.86 on native (old 0.72 too small, 1.0 too big — Gal), rows 60 pill-round, type chips stay COMPACT, Rubik, tag-style section labels (TODAY'S MISSIONS / ADD WORKOUT), round ice check on the picked row, sm buttons inside the modal (it sits outside ScaledRoot); EDIT DAY pill itself md. **HOME BOARDS (game look):** TODAY'S TRAINING + DAILY QUESTS get a BoardHead (progress ring done/total, Rubik title, ice ALL CLEAR pill + lit panel when everything is done); rows are round CAPSULES (gRow): type-colour orb (▶ when open, filled when done), title, category TAG pill (daily = violet DAILY, imaginary = IMAGINARY), round check on the right; panels radius 28, live card 26, REST DAY + "Recover. Tomorrow you level up."
+- **OAHS (2026-11-30):** new last track ONE-ARM HANDSTAND (after SIDE SUPPORT): 2 sec t4 · 4 sec t4 · 7 / 10 / 15 sec t5 (ids oahs.12–16). SkillQuest ring shows the REAL step count (also for onboarding-maxed quests); when the top row has no START / requirement chips, the GUIDE pill sits IN the row. ScreenHeader: titles > 12 chars wrap to 2 lines at 22, BACK slot minWidth 124 (never "…").
+- **KEYBOARD (2026-11-30):** App.js useKeyboardOverlap MEASURES the overlap (window height − keyboard screenY, capped at keyboard + nav bar) instead of assuming the window never resizes — on phones where Android already shrinks the window, the old "subtract the keyboard again" collapsed the canvas and hid search boxes + results (admin gallery / workouts). **EXERCISE CARD (game look):** section cards radius 28 with an even thin edge (no fat left rail), round section icons, Rubik title/section heads, note boxes radius 22.
+- **LEADERBOARD (2026-11-30, ARENA colours violet #B48CFF → magenta #FF7AD9 — its own identity on the WHOLE screen: frame shimmer, back pill, divider, search, avatar rings, names, points, place dots, scrim; only rank orbs keep tier colours; ME = magenta):** Profile tab → LEADERBOARD panel (only when newSkillsLive) → route `Leaderboard` ([screens/LeaderboardScreen.js](screens/LeaderboardScreen.js)): every PLAYER (no admin) by new-system points — name + picture (avatar_url, initials fallback) with the rank orb on its corner; TOP 3 (champion + 2 runners) unless searching; ME = ice. Tap → JUST the signature clip, as big as the screen allows (no name/rank around it — Gal: it cramped the video) + a CLOSE pill; "No signature move yet" if none. Data = rpc `skill_leaderboard()` (security definer, [20261130_skill_leaderboard.sql](supabase/migrations/20261130_skill_leaderboard.sql)) — names/pictures/clip/done step ids only.
+- **LAUNCHED 2026-11-30: NEW_SKILLS = 'on' — the new skill system + game look are live for everyone (web, APK preview, Play production).** Reset SQL = 20261130_skill_cutover_reset.sql (backup tables backup_20261130_*).
+- **CUT-OVER SWITCH (2026-11-30): `lib/skillSystem.js` NEW_SKILLS = off | native | on.** When live: the player Skills tab root `SkillsList` = SkillPreviewScreen (no params → the signed-in user, no back button) + `SkillQuest` in SkillsStack; Home swaps the class medallion + LEVEL card for a RANK card (RankBadge, points, to-next, specialist, RankLadder; tap → Skills); GuidedTour uses the `neu` steps (skills.rank / skills.log / skills.shop, home.level = Your Rank) instead of the `old` class/prestige ones. `native` = APK test only (web stays old — the Stop hook auto-deploys web every turn) → OTA to **preview ONLY** while testing (production = Play testers). Players need `20261130_skill_players_rls.sql` (own rows on skill_draft_progress / skill_draft_loadout). No coach approval anywhere (Gal: not relevant). **INDEPENDENCE (Gal 2026-11-30):** a player can START ANY quest — requirements show ONCE (in the top row, or as unlabeled chips under it when START holds the row — no RECOMMENDED FIRST label); the empty-slot shop lists everything (ready first). The player marks their own steps.
+- **CUT-OVER RESETS EVERYONE (Gal, 2026-11-27):** when the new ranking/skill system goes live, every
+  player starts from zero — NO migration of old class_quests progress. Draft tables are throw-away.
+- **Removed leftovers:** "eye on" requests (`skill_draft_eye` dropped, migration
+  `20261127_skill_draft_drop_eye.sql`), the library RANKS tab and the inline quest card — every square
+  opens SkillQuestScreen. Ranking is to be REBUILT (see open questions: points per quest, overall =
+  total / best-2 / average, video proof); lib/power.js is draft logic nothing renders now.
+- **Points & rank (Gal, 2026-11-28 — first cut, tune by eye):** every STEP pays its tier
+  (`TIER_POINTS` 10·20·40·70·120, tiers set per step by Gal); NO completion bonus
+  (`COMPLETION_BONUS` = 0). NO proof/video gate. RANK from TOTAL points (`RANKS` E0·D250·C750·B1500·A3000·
+  S5000·SS7000, catalog 8370) — NOT the branch average. Branches show MASTERY % (points / branch max).
+  SPECIALTY = top-points branch + hardest skill. `computePower(done, accomplishedIds)` in
+  [lib/power.js](lib/power.js). Shown on the player page: rank strip on MY QUESTS → RANK pop-up
+  (letter, points, bar to next, branch bars, ladder); chart nodes show +points.
+- **ONBOARDING (2026-11-29, redesigned same day):** AdminDashboard → ONBOARDING → `SkillOnboardingScreen` (route
+  `SkillOnboarding`). ROUND + game-like, no squares, no Cinzel (Gal: too sharp). ROSTER = search pill + TOP 3 (when not searching:
+  a wide CHAMPION card for #1, #2 + #3 side by side) + one FRAMED rounded row per player (the admin is excluded). Ranks render as
+  `components/RankBadge.js`: a tier-coloured orb (E ember red · D amber · C mint · B azure · A violet · S magenta · SS white
+  ice; spectrum per Gal 2026-11-30; the ladder segment + to-next number use the CURRENT rank colour to match the orb) with the letter in **Rubik** (`F.round` / `F.roundSemi` /
+  `F.roundHeavy`, loaded in App.js; Fredoka was rejected for its letters/digits) and a ring = progress to
+  the next rank. Its glow is drawn INSIDE the SVG (radial halo, per-instance gradient ids via useId) — no CSS
+  box-shadow / text-shadow, which painted a see-through rectangle behind the letter on web. Specialty line = just "PUSH SPECIALIST" (no skill name). PLAYER = hero (orb left; RANK X, points,
+  "N to rank Y", specialty right; under it the RANK LADDER — every rank as a coin on one track) +
+  specialty as a SPECIALIST crest on the RIGHT of the hero (rank colour), sticky branch pills, section heads = tinted tag (MAIN ice / SUPER violet / SIDE steel) + mini ring + rail + maxed count, one row per quest (ProgressRing n/N + where they are; FINISHED = lit ice, no "COMPLETE" text — also none in the popup header).
+  Tap a quest → centred in-screen popup (not <Modal>, ScaledRoot): header = ProgressRing with n/N steps (no %, no branch/kind label), name, "Now: <step>", and on the RIGHT a points plate styled by completion (none = dashed/muted, part = white, maxed = solid ice "MAXED"); round ✕ corner close; footer CLEAR · MAX OUT; capsule names centred (whole quest in one tap). Its body is the quest's NODE CHART
+  (`SkillQuestChart free onNode` — every step tappable): tap a step = the player is AT it (it + below + the track
+  it branches from / merges, `chainFor`; above undone); tap the last lit step = back one. Requirements ignored.
+  Writes via `useSkillDraft().setMany(add, drop)`.
+  **Every write goes through `pruneDone()` (lib/skillLibrary.js)** — a ladder's done steps are a prefix, a BRANCH
+  is cleared when its gate step is undone, a MERGE when a parent track isn't complete (repeats until stable), so
+  undoing WALL also clears DISCONNECTIONS and FREESTANDING. `useSkillDraft` reads the latest set from a ref and
+  runs DB writes through a serial queue (fast taps can't race), prunes orphans on load (and deletes them), and
+  the roster totals use the same pruned set.
+  **Mastered branch:** NO animation (Gal, 2026-11-30) — a 100% branch pill is just a quietly different card (ice border, soft ice tint, full ice bar).
+- **Next:** universal LEVEL curve, player loadout + "eye on" requests.
+
 ## Mirrored requirements — a node another quest owns (2026-08-24)
 A quest node with **`class_quests.mirror_quest_id`** set is a **read-only mirror**
 of a node in a DIFFERENT main quest of the same class. Rule (shared by
@@ -370,8 +454,13 @@ The CHECK-UP tab opens on the player's **goals for the week**, above the form:
   stamps every open goal with that submission. That ends the week and files the
   score, so the coach's next review opens on "3 / 4 achieved" and which one
   slipped. Editing/re-saving an already-sent check-up closes nothing.
-- Goals **outlive** the check-up they were written on (both FKs are ON DELETE SET
-  NULL) — the purge must never take the week's mission off the player's screen.
+- OPEN goals **outlive** the check-up they were written on (`source_checkup_id`
+  ON DELETE SET NULL) — the purge must never take the week's mission off the
+  player's screen. CLOSED goals are **deleted with the check-up that closed them**
+  (trigger `checkup_goals_drop_closed`, migration
+  `20261126_checkup_goals_no_resurrect.sql` — **run on live Supabase**). Without
+  it the purge nulled `result_checkup_id`, which re-opened last week's goals as
+  active, so new milestones stacked on old ones (10/10 on a 6 cap).
 - Between submitting and the coach's reply there are no open goals, so the card
   shows the week just closed, read-only, as LAST WEEK'S MISSION.
 

@@ -922,9 +922,14 @@ authenticates as the same `authenticated` role.)
 >    and an EDIT re-save closes nothing.
 > 4. The coach's review opens on that scored set, then sets the next week → 1.
 >
-> **Not purged.** Both check-up FKs are ON DELETE SET NULL precisely because
-> check-ups are wiped on submit and on the 14-day TTL — the mission has to outlive
-> the row it was written on.
+> **Open goals outlive their check-up; CLOSED goals die with theirs.**
+> `source_checkup_id` is ON DELETE SET NULL so the live week's mission survives
+> the purge of the row it was written on. But `result_checkup_id` going NULL would
+> RE-OPEN a closed goal (NULL = active) — that is how old weeks stacked onto new
+> ones. So trigger **`checkup_goals_drop_closed`** (BEFORE DELETE on `checkups`,
+> security definer — the purge runs as the player) deletes the goals a check-up
+> closed before it goes. Migration `20261126_checkup_goals_no_resurrect.sql`
+> (also deletes already-resurrected zombies) — **run on the live Supabase.**
 
 **Used by:** `CheckupScreen` (the mission card + the ticks), `AdminCheckupScreen`
 (authoring + the scored read-back), `components/GoalsCard.js` (shared card).

@@ -9,6 +9,7 @@ import { F } from '../constants/fonts';
 import { NATIVE_SCALE } from '../constants/layout';
 import PillButton from './PillButton';
 import { measureTourTarget, revealTourTarget, scrollTourTop } from '../lib/tourTargets';
+import { newSkillsLive } from '../lib/skillSystem';
 
 // ── Guided Tour ──────────────────────────────────────────────────────────────
 // A first-launch walkthrough that ACCOMPANIES the player through the app. It
@@ -71,7 +72,9 @@ const TONES = {
 // A step with a `targetName` but NO `target` fraction is OPTIONAL: if the element
 // isn't there (e.g. coach feedback that hasn't arrived yet) the step simply shows
 // its caption with no mark — better than an arrow aimed at empty space.
-const STEPS = [
+// NEW SKILL SYSTEM (lib/skillSystem.js): steps tagged `old` belong to the class
+// / prestige system, `neu` to the new rank + quest log; the switch picks a set.
+const ALL_STEPS = [
   // ── WELCOME (Home) ── first thing the player reads → dead-center, clear.
   { phase: 'WELCOME', tone: 'ice', tab: 'Home', caption: 'center',
     title: 'Welcome to the System',
@@ -85,8 +88,12 @@ const STEPS = [
   // at the bottom) and let the arrow reach down to it.
   { phase: 'YOUR HOME', tone: 'ice', tab: 'Home', caption: 'top',
     targetName: 'home.level', target: { x: 0.5, y: 0.46, r: 62 },
-    title: 'Your Level',
+    title: 'Your Level', old: true,
     line: 'This level reflects your progress in a specific class. Each class has a different max level, depending on how many quests it has.' },
+  { phase: 'YOUR HOME', tone: 'ice', tab: 'Home', caption: 'top', neu: true,
+    targetName: 'home.level', target: { x: 0.5, y: 0.46, r: 62 },
+    title: 'Your Rank',
+    line: 'Every step you clear earns points. Points raise your RANK — E all the way up to SS. Your strongest branch makes you its SPECIALIST.' },
   { phase: 'YOUR HOME', tone: 'ice', tab: 'Home',
     targetName: 'home.missions', target: { x: 0.5, y: 0.64, r: 58 },
     title: "Today's Missions",
@@ -99,26 +106,43 @@ const STEPS = [
     line: 'Tap a mission and a red gate opens. Step through it to start. Never been easier.' },
 
   // ── SKILLS ──
-  { phase: 'SKILLS', tone: 'ice', tab: 'Skills', caption: 'center',
+  { phase: 'SKILLS', old: true, tone: 'ice', tab: 'Skills', caption: 'center',
     title: 'This is Skills',
     line: "Here you can see the whole process you're going to overcome, with a detailed explanation of everything you need to know. You're not some robot who follows blindly — you understand and apply your critical thinking to your decisions. (I'm your coach, not a babysitter.)" },
-  { phase: 'SKILLS', tone: 'ice', tab: 'Skills',
+  { phase: 'SKILLS', old: true, tone: 'ice', tab: 'Skills',
     targetName: 'skills.class', target: { x: 0.5, y: 0.16, r: 52 },
     title: 'Your Class',
     line: 'Every class has its own unique quests. By accomplishing the requirements in your class, you become eligible to prestige into the next class — a higher difficulty level with advanced elements to master.' },
   // Quests split into two: MAIN quests, then SIDE quests (each circles its label).
-  { phase: 'SKILLS', tone: 'ice', tab: 'Skills',
+  { phase: 'SKILLS', old: true, tone: 'ice', tab: 'Skills',
     targetName: 'skills.mainlabel', target: { x: 0.5, y: 0.62, r: 50 },
     title: 'Main Quests',
     line: 'These are your MAIN quests — your core path. Tap one to open its tree, then check off a skill you can already do. Each one raises your LEVEL.' },
-  { phase: 'SKILLS', tone: 'ice', tab: 'Skills',
+  { phase: 'SKILLS', old: true, tone: 'ice', tab: 'Skills',
     targetName: 'skills.sidelabel', target: { x: 0.5, y: 0.72, r: 50 },
     title: 'Side Quests',
     line: 'SIDE quests are extra skills, grouped into tiers. Clear them to grow further, vary your workouts and skill set — and earn LVL points too.' },
-  { phase: 'SKILLS', tone: 'gold', tab: 'Skills',
+  { phase: 'SKILLS', old: true, tone: 'gold', tab: 'Skills',
     targetName: 'skills.prestige', target: { x: 0.5, y: 0.5, r: 52 },
     title: 'Prestige (Rank Up)',
     line: 'Fulfil the requirements to unlock PRESTIGE — then your coach ranks you up to the next class.' },
+
+  // ── SKILLS (new system) ──
+  { phase: 'SKILLS', neu: true, tone: 'ice', tab: 'Skills', caption: 'center',
+    title: 'This is Skills',
+    line: "Here you can see the whole process you're going to overcome, with a detailed explanation of everything you need to know. You're not some robot who follows blindly — you understand and apply your critical thinking to your decisions. (I'm your coach, not a babysitter.)" },
+  { phase: 'SKILLS', neu: true, tone: 'ice', tab: 'Skills',
+    targetName: 'skills.rank', target: { x: 0.5, y: 0.2, r: 52 },
+    title: 'Your Rank',
+    line: 'Your rank, your points and how far the next rank is. Tap it to see every branch — PULL, PUSH, BALANCE, FUNCTION.' },
+  { phase: 'SKILLS', neu: true, tone: 'ice', tab: 'Skills',
+    targetName: 'skills.log', target: { x: 0.5, y: 0.5, r: 60 },
+    title: 'Your Quest Log',
+    line: 'Four slots for the quests you train right now. Fewer quests = sharper focus. Tap a quest to mark the steps you can do.' },
+  { phase: 'SKILLS', neu: true, tone: 'gold', tab: 'Skills',
+    targetName: 'skills.shop', target: { x: 0.75, y: 0.12, r: 44 },
+    title: 'The Skill Shop',
+    line: 'Every other skill lives here. Nothing costs money — each one DEMANDS its requirements. Meet them, and start it yourself.' },
 
   // ── WORKOUTS ── (ice/blue like the rest — was gold)
   { phase: 'WORKOUTS', tone: 'ice', tab: 'Workouts', caption: 'center',
@@ -201,6 +225,7 @@ const STEPS = [
     line: "That's it for the quick tour — you now know what's where. Dig deeper into each section on your own; I'll add short tutorials for the details (each quest, how Workout Mode works, and more). For now, go level up.",
     final: true },
 ];
+const STEPS = ALL_STEPS.filter(st => (newSkillsLive ? !st.old : !st.neu));
 
 // How long the reveal scroll gets to settle before the highlight is measured.
 // Short on purpose — the measure poll keeps tracking the element while the smooth

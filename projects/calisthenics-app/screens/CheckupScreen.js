@@ -5,7 +5,7 @@ import {
   ScrollView, ActivityIndicator, Linking, AppState,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { F } from '../constants/fonts';
+import { F, rr } from '../constants/fonts';
 import { C } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import ScreenFrame from '../components/ScreenFrame';
@@ -1665,7 +1665,7 @@ const styles = StyleSheet.create({
 
   // Sits above the blank form while a submitted check-up waits behind it.
   backNotice: {
-    borderWidth: 1.5, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 18,
+    borderWidth: 1.5, borderRadius: rr(14), paddingVertical: 14, paddingHorizontal: 18,
     borderColor: C.iceGlow, backgroundColor: 'rgba(74,158,191,0.10)',
     marginBottom: 22,
   },
@@ -1710,14 +1710,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6, marginBottom: 10,
   },
   answerInput: {
-    backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 12,
+    backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: rr(12),
     paddingHorizontal: 16, paddingVertical: 14, minHeight: 80,
     fontFamily: F.body, fontSize: 16, color: C.text, lineHeight: 23,
   },
 
   // Exercise card
   exCard: {
-    backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.lockedBorder, borderRadius: 16,
+    backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.lockedBorder, borderRadius: rr(16),
     borderLeftWidth: 5, borderLeftColor: C.iceGlow,
     padding: 16, marginBottom: 28,
   },
@@ -1748,7 +1748,7 @@ const styles = StyleSheet.create({
   yourClipLabel: { fontFamily: F.heading, fontSize: 12, color: C.textMuted, letterSpacing: 2, marginTop: 16, marginBottom: 10 },
 
   clipCard: {
-    backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.lockedBorder, borderRadius: 14,
+    backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.lockedBorder, borderRadius: rr(14),
     padding: 12, gap: 12,
   },
   clipActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -1772,7 +1772,7 @@ const styles = StyleSheet.create({
   banner: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'center',
     columnGap: 10, rowGap: 2,
-    borderWidth: 1.5, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 20,
+    borderWidth: 1.5, borderRadius: rr(14), paddingVertical: 14, paddingHorizontal: 20,
     borderColor: C.iceGlow, backgroundColor: 'rgba(74,158,191,0.10)',
     marginBottom: 24,
   },
@@ -1793,7 +1793,7 @@ const styles = StyleSheet.create({
     marginTop: 22,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 14,
+    borderRadius: rr(14),
     borderWidth: 1,
     borderColor: C.cardBorder,
     backgroundColor: C.surface,
@@ -1807,7 +1807,7 @@ const styles = StyleSheet.create({
   feedbackCard: {
     backgroundColor: C.surface,
     borderWidth: 1.5, borderColor: 'rgba(74,158,191,0.35)', borderLeftWidth: 4, borderLeftColor: C.iceGlow,
-    borderRadius: 14, padding: 18, marginBottom: 26,
+    borderRadius: rr(14), padding: 18, marginBottom: 26,
   },
   feedbackNote: {
     fontFamily: F.body, fontSize: 16, color: C.text, lineHeight: 24, marginTop: 10, letterSpacing: 0.3,
@@ -1830,14 +1830,14 @@ const styles = StyleSheet.create({
   },
 
   notePanel: {
-    backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.lockedBorder, borderRadius: 12,
+    backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.lockedBorder, borderRadius: rr(12),
     padding: 14, marginTop: 8,
   },
   notePanelText: { fontFamily: F.body, fontSize: 15, color: C.text, lineHeight: 22, letterSpacing: 0.3 },
 
   errorBox: {
     marginTop: 20, backgroundColor: 'rgba(255,60,60,0.12)',
-    borderWidth: 1.5, borderColor: '#FF4444', borderRadius: 10, padding: 14,
+    borderWidth: 1.5, borderColor: '#FF4444', borderRadius: rr(10), padding: 14,
   },
   errorText: { fontFamily: F.bodyMed, fontSize: 14, color: '#FF6B6B', letterSpacing: 0.4, lineHeight: 20 },
 });

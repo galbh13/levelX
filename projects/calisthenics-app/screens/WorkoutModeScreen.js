@@ -18,6 +18,13 @@ import CoachText, { parseCoachText } from '../components/CoachText';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ShimmerFill, ShimmerFrame, ShimmerText, BLUE, GOLD } from '../components/Shimmer';
 import { hapticTap, hapticSuccess } from '../lib/haptics';
+import { newSkillsLive } from '../lib/skillSystem';
+import { ProgressRing } from '../components/RankBadge';
+
+// GAME LOOK (Gal, 2026-11-30, follows lib/skillSystem.js): a ring HUD in the
+// header (big % ring + EXERCISE / SETS pills + the milestone line), round cards,
+// round set checks, pill inputs / tags / banners. Old look unchanged when off.
+const G = newSkillsLive;
 
 import { buildGalleryIndex, resolveGuide } from '../lib/exerciseGuide';
 import {
@@ -791,7 +798,7 @@ export default function WorkoutModeScreen({ route, navigation }) {
             style={styles.cardFrame}
             colors={tcRamp}
             active
-            radius={10}
+            radius={G ? 24 : 10}
             thickness={2}
             duration={3400}
           />
@@ -987,6 +994,26 @@ export default function WorkoutModeScreen({ route, navigation }) {
         </View>
         <Text style={[styles.title, tcText]} numberOfLines={2}>{title?.toUpperCase()}</Text>
 
+        {G ? (
+          <View style={styles.gHud}>
+            <ProgressRing size={78} width={7} pct={progressPct / 100} color={allClear ? SL.gold : (tc || SL.accent)}>
+              <Text style={[styles.gHudPct, allClear && { color: SL.gold }]}>{progressPct}<Text style={styles.gHudUnit}>%</Text></Text>
+            </ProgressRing>
+            <View style={{ flex: 1, gap: 8 }}>
+              <View style={styles.gHudPills}>
+                <View style={[styles.gPill, tc && { borderColor: rgba(tc, 0.55) }]}>
+                  <Text style={styles.gPillText}>EXERCISE <Text style={[styles.gPillNum, tcText]}>{activeList.length ? curIdx + 1 : 0}/{activeList.length}</Text></Text>
+                </View>
+                <View style={[styles.gPill, tc && { borderColor: rgba(tc, 0.55) }]}>
+                  <Text style={styles.gPillText}>SETS <Text style={[styles.gPillNum, tcText]}>{doneSets}/{allSets}</Text></Text>
+                </View>
+              </View>
+              <Text style={[styles.gHudLine, allClear ? { color: SL.gold } : tcText]} numberOfLines={1}>
+                {allClear ? 'ALL CLEAR — FINISH IT' : milestone.text}
+              </Text>
+            </View>
+          </View>
+        ) : (<>
         {/* Progress */}
         <View style={styles.progressMetaRow}>
           <Text style={styles.progressMeta}>
@@ -1012,6 +1039,7 @@ export default function WorkoutModeScreen({ route, navigation }) {
             <Text style={[styles.milestoneText, tcText]}>{milestone.text}</Text>
           </View>
         )}
+        </>)}
       </View>
 
       <ScrollView
@@ -1177,21 +1205,29 @@ const styles = StyleSheet.create({
   timerPill: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 14, paddingVertical: 6,
-    borderWidth: 1.5, borderColor: SL.accent, borderRadius: 20,
+    borderWidth: 1.5, borderColor: SL.accent, borderRadius: G ? 999 : 20,
     backgroundColor: 'rgba(74,158,191,0.08)',
   },
 
   liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: SL.green },
   timerText: { fontFamily: F.heading, fontSize: 20, color: SL.accent, letterSpacing: 1 },
   title: {
-    fontFamily: F.heading, fontSize: 34, color: SL.accent,
-    letterSpacing: 3, textTransform: 'uppercase', marginTop: 14,
+    fontFamily: G ? F.roundHeavy : F.heading, fontSize: G ? 30 : 34, color: SL.accent,
+    letterSpacing: G ? 1.5 : 3, textTransform: 'uppercase', marginTop: 14,
   },
   purposeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 10 },
   purposeFlex: { flex: 1 },
   purposeAccent: { width: 3, alignSelf: 'stretch', minHeight: 18, backgroundColor: SL.accent, borderRadius: 2 },
   purposeText: { flex: 1, fontFamily: F.body, fontSize: 18, lineHeight: 25, color: SL.text, opacity: 0.8, letterSpacing: 0.5 },
 
+  gHud: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 14 },
+  gHudPct: { fontFamily: F.roundHeavy, fontSize: 22, color: SL.text },
+  gHudUnit: { fontFamily: F.roundSemi, fontSize: 12, color: '#7F9AB5' },
+  gHudPills: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  gPill: { borderWidth: 1, borderColor: SL.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#060B16' },
+  gPillText: { fontFamily: F.round, fontSize: 11, letterSpacing: 1.5, color: '#7F9AB5' },
+  gPillNum: { fontFamily: F.roundHeavy, fontSize: 13, color: SL.text },
+  gHudLine: { fontFamily: F.round, fontSize: 13, letterSpacing: 1.5 },
   progressMetaRow: { flexDirection: 'row', gap: 16, marginTop: 14, flexWrap: 'wrap' },
   progressMeta: { fontFamily: F.body, fontSize: 15, color: SL.muted, letterSpacing: 1.5 },
   // The gauge: bar + spelled-out percentage on one line.
@@ -1201,7 +1237,7 @@ const styles = StyleSheet.create({
     backgroundColor: SL.panel, borderWidth: 1, borderColor: SL.border, overflow: 'hidden',
   },
   progressTrackDone: { borderColor: 'rgba(255,215,0,0.55)' },
-  progressFill: { height: '100%', backgroundColor: SL.accent, borderRadius: 6 },
+  progressFill: { height: '100%', backgroundColor: SL.accent, borderRadius: G ? 6 : 6 },
 
   gaugePct: {
     fontFamily: F.heading, fontSize: 22, color: SL.accent, letterSpacing: 1,
@@ -1223,12 +1259,12 @@ const styles = StyleSheet.create({
 
   exCard: {
     backgroundColor: SL.panel, borderWidth: 1.5, borderColor: SL.border,
-    borderLeftWidth: 4, borderLeftColor: SL.border, borderRadius: 10, padding: 16, gap: 10,
+    borderLeftWidth: G ? 1.5 : 4, borderLeftColor: SL.border, borderRadius: G ? 24 : 10, padding: 16, gap: 10,
   },
   // The living border of the card you're on, and the one-shot gold bloom that
   // marks the moment its work lands.
-  cardFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10 },
-  clearWash: { backgroundColor: 'rgba(255,215,0,0.30)', borderRadius: 10 },
+  cardFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: G ? 24 : 10 },
+  clearWash: { backgroundColor: 'rgba(255,215,0,0.30)', borderRadius: G ? 24 : 10 },
   exCardCurrent: {
     borderColor: SL.accent, borderLeftColor: SL.accent,
     shadowColor: SL.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14,
@@ -1239,7 +1275,7 @@ const styles = StyleSheet.create({
   // Parallel-superset bracket wrapping its member cards.
   groupWrap: {
     borderWidth: 1.5, borderColor: SL.border, borderStyle: 'dashed',
-    borderRadius: 12, padding: 10, gap: 10,
+    borderRadius: G ? 26 : 12, padding: 10, gap: 10,
     backgroundColor: 'rgba(74,158,191,0.04)',
   },
   groupWrapCurrent: {
@@ -1255,7 +1291,7 @@ const styles = StyleSheet.create({
 
   // ── Fork (branch choice) ──────────────────────────────────────────────────
   forkCard: {
-    borderWidth: 1.5, borderColor: SL.border, borderStyle: 'dashed', borderRadius: 12,
+    borderWidth: 1.5, borderColor: SL.border, borderStyle: 'dashed', borderRadius: G ? 26 : 12,
     padding: 18, gap: 10, alignItems: 'center', backgroundColor: SL.panel, opacity: 0.7,
   },
   forkCardActive: {
@@ -1271,7 +1307,7 @@ const styles = StyleSheet.create({
   },
   pathBanner: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    borderWidth: 1.5, borderColor: SL.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12,
+    borderWidth: 1.5, borderColor: SL.accent, borderRadius: G ? 999 : 10, paddingHorizontal: 16, paddingVertical: 12,
     backgroundColor: 'rgba(74,158,191,0.08)',
   },
   pathBannerText: {
@@ -1279,7 +1315,7 @@ const styles = StyleSheet.create({
   },
   pathChange: { fontFamily: F.bodyMed, fontSize: 15, color: SL.muted, letterSpacing: 1 },
   mergeBanner: {
-    alignItems: 'center', borderWidth: 1.5, borderColor: SL.accent, borderRadius: 10,
+    alignItems: 'center', borderWidth: 1.5, borderColor: SL.accent, borderRadius: G ? 999 : 10,
     paddingHorizontal: 16, paddingVertical: 10, backgroundColor: 'rgba(74,158,191,0.08)',
     marginTop: 4,
   },
@@ -1293,7 +1329,7 @@ const styles = StyleSheet.create({
 
   exHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   letterBadge: {
-    width: 44, height: 44, borderWidth: 1.5, borderColor: SL.border, borderRadius: 10,
+    width: 44, height: 44, borderWidth: 1.5, borderColor: SL.border, borderRadius: G ? 22 : 10,
     justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(74,158,191,0.06)',
   },
   letterBadgeCurrent: { borderColor: SL.accent, backgroundColor: 'rgba(74,158,191,0.12)' },
@@ -1320,7 +1356,7 @@ const styles = StyleSheet.create({
   // Accumulate tally — the banked/owed readout that replaces a fixed set count.
   accumBar: {
     marginTop: 10, paddingVertical: 8, paddingHorizontal: 12,
-    borderWidth: 1, borderColor: 'rgba(74,158,191,0.45)', borderRadius: 8,
+    borderWidth: 1, borderColor: 'rgba(74,158,191,0.45)', borderRadius: G ? 16 : 8,
     backgroundColor: 'rgba(74,158,191,0.07)',
     flexDirection: 'row', alignItems: 'center', gap: 12,
   },
@@ -1333,8 +1369,8 @@ const styles = StyleSheet.create({
     shadowColor: SL.gold, shadowOpacity: 0.45, shadowRadius: 14,
     shadowOffset: { width: 0, height: 0 }, elevation: 6,
   },
-  accumFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 8 },
-  accumWash:  { backgroundColor: 'rgba(255,215,0,0.35)', borderRadius: 8 },
+  accumFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: G ? 16 : 8 },
+  accumWash:  { backgroundColor: 'rgba(255,215,0,0.35)', borderRadius: G ? 16 : 8 },
   accumCountCleared: {
     fontFamily: F.heading, fontSize: 24, color: SL.gold, letterSpacing: 1,
     textShadowColor: 'rgba(255,215,0,0.55)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
@@ -1346,14 +1382,14 @@ const styles = StyleSheet.create({
   },
   nowTag: {
     fontFamily: F.heading, fontSize: 16, color: SL.bg, letterSpacing: 2,
-    backgroundColor: SL.accent, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 5, overflow: 'hidden',
+    backgroundColor: SL.accent, paddingHorizontal: 12, paddingVertical: 5, borderRadius: G ? 999 : 5, overflow: 'hidden',
   },
   doneTag: { fontFamily: F.heading, fontSize: 24, color: SL.green },
 
   skipTag: {
     fontFamily: F.heading, fontSize: 13, color: SL.muted, letterSpacing: 1.5,
     borderWidth: 1, borderColor: SL.muted, paddingHorizontal: 8, paddingVertical: 3,
-    borderRadius: 4, overflow: 'hidden',
+    borderRadius: G ? 999 : 4, overflow: 'hidden',
   },
   // The coach's per-exercise description is the point of the card — it says WHY
   // this exercise is here. Sized to stay readable at arm's length mid-set.
@@ -1365,9 +1401,9 @@ const styles = StyleSheet.create({
     paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(26,58,92,0.5)',
   },
   // The one-shot green wash SetFlashRow fades out after a set is checked.
-  setFlash: { backgroundColor: 'rgba(76,175,80,0.16)', borderRadius: 8 },
+  setFlash: { backgroundColor: 'rgba(76,175,80,0.16)', borderRadius: G ? 999 : 8 },
   checkbox: {
-    width: 40, height: 40, borderWidth: 2, borderColor: SL.muted, borderRadius: 9,
+    width: 40, height: 40, borderWidth: 2, borderColor: SL.muted, borderRadius: G ? 20 : 9,
     justifyContent: 'center', alignItems: 'center',
   },
   checkboxDone: { borderColor: SL.green, backgroundColor: 'rgba(76,175,80,0.15)' },
@@ -1378,9 +1414,11 @@ const styles = StyleSheet.create({
   checkboxOptional: { borderColor: SL.border, borderStyle: 'dashed' },
   setLabelOptional: { color: SL.muted, fontSize: 13, letterSpacing: 1, width: 'auto' },
   repsInput: {
-    width: 120, height: 42, borderWidth: 1.5, borderColor: SL.border, borderRadius: 8,
+    width: 120, height: 42, borderWidth: 1.5, borderColor: SL.border, borderRadius: G ? 999 : 8,
     textAlign: 'center', fontFamily: F.heading, fontSize: 20, color: SL.text,
     backgroundColor: SL.bg, marginLeft: 'auto', paddingHorizontal: 8,
+    // Rubik sits high in a fixed-height field — centre the number vertically.
+    paddingVertical: 0, textAlignVertical: 'center', includeFontPadding: false, lineHeight: G ? 24 : undefined,
     // On web the browser paints its own white focus ring on a focused input,
     // which read as "the field I'm typing in changed colour". The field keeps
     // its own (session-coloured) border instead.
@@ -1401,7 +1439,7 @@ const styles = StyleSheet.create({
   },
   confirmCard: {
     backgroundColor: SL.panel,
-    borderWidth: 1.5, borderColor: SL.accent, borderRadius: 16, padding: 20, gap: 12,
+    borderWidth: 1.5, borderColor: SL.accent, borderRadius: G ? 30 : 16, padding: 20, gap: 12,
     shadowColor: SL.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 22,
   },
   confirmTitle: {

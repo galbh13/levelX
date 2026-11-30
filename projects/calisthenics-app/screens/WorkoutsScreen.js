@@ -9,7 +9,8 @@ import { useCoach } from '../context/CoachContext';
 import { computeLvl } from '../lib/computeLvl';
 import { materializeDay, markDayCleared, isDayMarker, isDateOverridden, dedupeOverrideRows } from '../lib/schedule';
 import { categoryMeta, categoryLabel, WORKOUT_CATEGORIES, sortByBoardOrder } from '../lib/workouts';
-import { F } from '../constants/fonts';
+import { F, rr } from '../constants/fonts';
+import { newSkillsLive } from '../lib/skillSystem';
 import { useAppDimensions, NATIVE_SCALE } from '../constants/layout';
 
 // EVERY typed workout wears its own type color — the same rule HomeScreen's
@@ -47,13 +48,17 @@ const SL = {
 // buttons. Every fixed value in the modal styles is a canvas unit passed
 // through s(). On web the modal is inside the zoomed root, so S is 1.
 const MODAL_S = Platform.OS === 'web' ? 1 : NATIVE_SCALE;
-const s = (n) => n * MODAL_S;
+// GAME LOOK (Gal, 2026-11-30: "increase the size, it's so small"): with the new
+// system live the editor is NOT shrunk back by NATIVE_SCALE — it renders at full
+// size (a touch larger still on web) so the rows and buttons are easy to hit.
+const G_EDIT = newSkillsLive;
+const s = (n) => n * (G_EDIT ? (Platform.OS === 'web' ? 1.05 : 0.86) : MODAL_S);
 
 // The picker list is sized to the BIGGEST category, not the visible one, so the
 // dialog keeps ONE frame while you flip between MAIN QUEST / SIDE QUEST / ...
 // A short category just leaves empty space at the bottom - deliberately.
 // Rows are a fixed height so that height is exact arithmetic, not a guess.
-const EDIT_ROW_H   = s(56);
+const EDIT_ROW_H   = s(newSkillsLive ? 60 : 56);
 const EDIT_ROW_GAP = s(8);
 const EDIT_MAX_ROWS = 6;   // beyond this the list scrolls instead of growing
 const editListHeight = (rows) => {
@@ -833,7 +838,7 @@ export default function WorkoutsScreen({ navigation, route }) {
           <View ref={tourEditDayRef} collapsable={false} style={styles.dayCardEditBtn}>
             <PillButton
               label="✎ EDIT DAY"
-              size="sm"
+              size={G_EDIT ? 'md' : 'sm'}
               onPress={() => { setEditPending(undefined); setEditFilter(editDefaultFilter); setEditVisible(true); }}
             />
           </View>
@@ -944,7 +949,7 @@ export default function WorkoutsScreen({ navigation, route }) {
             {/* Current workouts for this date */}
             {selectedDayWorkouts.length > 0 && (
               <>
-                <Text style={styles.editorSectionLabel}>CURRENTLY</Text>
+                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>{G_EDIT ? "TODAY'S MISSIONS" : 'CURRENTLY'}</Text>
                 <View style={styles.assignedChips}>
                   {selectedDayWorkouts.map(w => (
                     <View key={w.id} style={styles.assignedChip}>
@@ -962,7 +967,7 @@ export default function WorkoutsScreen({ navigation, route }) {
             )}
 
             {/* Workout picker — excludes already-present */}
-            <Text style={styles.editorSectionLabel}>ADD WORKOUT</Text>
+            <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>ADD WORKOUT</Text>
 
             {/* Type filter pills — same MAIN/SIDE/ACCESSORIES split as My Workouts;
                 only shown when more than one type is on offer. */}
@@ -1018,7 +1023,9 @@ export default function WorkoutsScreen({ navigation, route }) {
                     >
                       {w.title}
                     </Text>
-                    {editPending?.id === w.id && <Text style={styles.checkMark}>✓</Text>}
+                    {editPending?.id === w.id && (G_EDIT
+                      ? <View style={styles.gPick}><Text style={styles.gPickMark}>✓</Text></View>
+                      : <Text style={styles.checkMark}>✓</Text>)}
                   </TouchableOpacity>
                 );
               })}
@@ -1186,7 +1193,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 12,
     paddingHorizontal: 8,
-    borderRadius: 13,
+    borderRadius: rr(13),
     borderWidth: 1.5,
     borderColor: '#5AC8FA',          // bright static ice edge
     backgroundColor: '#0a1626',
@@ -1199,7 +1206,7 @@ const styles = StyleSheet.create({
   actionTileInner: {
     position: 'absolute',
     top: 2, left: 2, right: 2, bottom: 2,
-    borderRadius: 11,
+    borderRadius: rr(11),
     borderWidth: 1,
     borderColor: 'rgba(159,228,255,0.25)',
   },
@@ -1300,7 +1307,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 104,
     backgroundColor: SL.panel,
-    borderRadius: 10,
+    borderRadius: rr(10),
     borderWidth: 1.5,
     borderColor: SL.border,
     alignItems: 'center',
@@ -1314,7 +1321,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   // Phone: a shorter cell — the week strip must stay fully visible above the panel.
-  dayNodeCompact: { minHeight: 96, paddingTop: 10, paddingBottom: 20, borderRadius: 10 },
+  dayNodeCompact: { minHeight: 96, paddingTop: 10, paddingBottom: 20, borderRadius: rr(10) },
   dayNodeToday: { borderColor: SL.accent },
   dayNodeSelected: {
     backgroundColor: '#0a1a2e',
@@ -1383,7 +1390,7 @@ const styles = StyleSheet.create({
     backgroundColor: SL.panel,
     borderWidth: 1.5,
     borderColor: SL.border,
-    borderRadius: 12,
+    borderRadius: rr(12),
     padding: 20,
     gap: 12,
     shadowColor: SL.accent,
@@ -1438,8 +1445,8 @@ const styles = StyleSheet.create({
     backgroundColor: SL.panel,
     borderWidth: 1.5,
     borderColor: SL.accent,
-    borderRadius: s(18),
-    padding: s(20),
+    borderRadius: G_EDIT ? s(32) : s(18),
+    padding: G_EDIT ? s(22) : s(20),
     paddingBottom: s(20),
     shadowColor: SL.accent,
     shadowOffset: { width: 0, height: 0 },
@@ -1447,10 +1454,10 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
   },
   editorTitle: {
-    fontFamily: F.heading,
+    fontFamily: G_EDIT ? F.roundHeavy : F.heading,
     fontSize: s(22),
     color: SL.accent,
-    letterSpacing: s(2),
+    letterSpacing: G_EDIT ? s(1.5) : s(2),
     textTransform: 'uppercase',
     textAlign: 'center',
     marginBottom: s(14),
@@ -1468,8 +1475,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: s(8),
-    paddingHorizontal: s(14),
+    paddingVertical: G_EDIT ? s(12) : s(8),
+    paddingHorizontal: G_EDIT ? s(18) : s(14),
     borderWidth: 1,
     borderColor: SL.accent,
     borderRadius: 999,
@@ -1477,7 +1484,7 @@ const styles = StyleSheet.create({
   },
   assignedChipText: {
     flex: 1,
-    fontFamily: F.bodyMed,
+    fontFamily: G_EDIT ? F.round : F.bodyMed,
     fontSize: s(18),
     color: SL.accent,
     letterSpacing: s(0.6),
@@ -1491,10 +1498,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 1,
+    ...(G_EDIT ? { flex: 1, minWidth: 0 } : null),
     justifyContent: 'center',
     gap: s(4),
     paddingHorizontal: s(7),
-    height: s(27),
+    height: G_EDIT ? s(30) : s(27),
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: SL.border,
@@ -1503,14 +1511,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.5,
     shadowRadius: 8,
   },
-  editFilterDot: { width: s(6), height: s(6), borderRadius: 999, flexShrink: 0 },
+  editFilterDot: { width: s(7), height: s(7), borderRadius: 999, flexShrink: 0, alignSelf: 'center' },
   editFilterText: {
-    fontFamily: F.bodyMed,
+    ...(G_EDIT ? { flexShrink: 1, minWidth: 0, lineHeight: s(13), includeFontPadding: false, textAlignVertical: 'center' } : null),
+    fontFamily: G_EDIT ? F.round : F.bodyMed,
     fontSize: s(11),
     color: SL.muted,
     letterSpacing: s(0.2),
   },
   editFilterCount: {
+    ...(G_EDIT ? { lineHeight: s(13), includeFontPadding: false, textAlignVertical: 'center' } : null),
     fontFamily: F.heading,
     fontSize: s(11),
     color: SL.muted,
@@ -1525,21 +1535,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: EDIT_ROW_H,
-    paddingHorizontal: s(14),
+    paddingHorizontal: G_EDIT ? s(20) : s(14),
     marginBottom: EDIT_ROW_GAP,
     borderWidth: 1.5,
     borderColor: SL.border,
-    borderRadius: s(10),
+    borderRadius: G_EDIT ? 999 : s(10),
     backgroundColor: SL.bg,
   },
   workoutOptionSelected: {
     backgroundColor: 'rgba(74,158,191,0.12)',
     borderColor: SL.accent,
   },
-  workoutOptionDot: { width: s(8), height: s(8), borderRadius: 999, marginRight: s(10) },
+  workoutOptionDot: { width: G_EDIT ? s(10) : s(8), height: G_EDIT ? s(10) : s(8), borderRadius: 999, marginRight: s(10) },
   workoutOptionText: {
     flex: 1,
-    fontFamily: F.bodyMed,
+    fontFamily: G_EDIT ? F.round : F.bodyMed,
     fontSize: s(19),
     lineHeight: s(22),
     color: SL.text,
@@ -1557,6 +1567,13 @@ const styles = StyleSheet.create({
     lineHeight: s(21),
   },
   editorButtons: { flexDirection: 'row', gap: s(9) },
+  gLabel: {
+    alignSelf: 'flex-start', fontFamily: F.round, fontSize: s(12), letterSpacing: s(2.5), color: SL.accent,
+    borderWidth: 1, borderColor: SL.accent + '77', backgroundColor: 'rgba(74,158,191,0.10)',
+    borderRadius: 999, paddingHorizontal: s(12), paddingVertical: s(5), overflow: 'hidden',
+  },
+  gPick: { width: s(26), height: s(26), borderRadius: 999, backgroundColor: '#9EE7FF', alignItems: 'center', justifyContent: 'center', marginLeft: s(8) },
+  gPickMark: { fontFamily: F.roundHeavy, fontSize: s(14), color: SL.bg },
   // The dialog's own pill metrics - PillButton's own sizes are tuned for canvas
   // units, so the modal passes padding/text through s() to match its density.
   editorBtn: { flex: 1, paddingVertical: s(11), paddingHorizontal: s(8) },

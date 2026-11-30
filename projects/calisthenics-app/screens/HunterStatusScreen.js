@@ -4,7 +4,7 @@ import {
   ActivityIndicator, KeyboardAvoidingView, Platform, Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { F } from '../constants/fonts';
+import { F, rr } from '../constants/fonts';
 import { C } from '../constants/colors';
 import { supabase } from '../lib/supabase';
 import ScreenFrame from '../components/ScreenFrame';
@@ -799,7 +799,7 @@ const styles = StyleSheet.create({
   notes: {
     alignSelf: 'stretch', marginTop: 26,
     backgroundColor: '#070d1a',
-    borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(205,243,255,0.30)',
+    borderRadius: rr(14), borderWidth: 1.5, borderColor: 'rgba(205,243,255,0.30)',
     paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18,
     shadowColor: ACCENT, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.18, shadowRadius: 14,
   },
@@ -822,7 +822,7 @@ const styles = StyleSheet.create({
   noteDivider: { height: 1, backgroundColor: 'rgba(205,243,255,0.16)', marginVertical: 16 },
   noteInput: {
     fontFamily: F.bodyMed, fontSize: 15, color: C.text, letterSpacing: 0.3, lineHeight: 22,
-    minHeight: 92, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(205,243,255,0.45)',
+    minHeight: 92, borderRadius: rr(12), borderWidth: 1, borderColor: 'rgba(205,243,255,0.45)',
     backgroundColor: C.lockedBg, paddingHorizontal: 12, paddingVertical: 10,
   },
   noteCounter: { fontFamily: F.bodyMed, fontSize: 11, color: '#2a4a6a', letterSpacing: 1, alignSelf: 'flex-end' },
@@ -836,7 +836,7 @@ const styles = StyleSheet.create({
   statInputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statInput: {
     flex: 1, fontFamily: F.heading, fontSize: 18, color: C.text, letterSpacing: 1.5,
-    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(205,243,255,0.45)',
+    borderRadius: rr(12), borderWidth: 1, borderColor: 'rgba(205,243,255,0.45)',
     backgroundColor: C.lockedBg, paddingHorizontal: 12, paddingVertical: 9,
   },
   statUnit: { fontFamily: F.heading, fontSize: 13, color: '#5a7a9a', letterSpacing: 2 },
@@ -853,7 +853,7 @@ const styles = StyleSheet.create({
   historySheet: {
     width: '100%', maxWidth: 460, maxHeight: '76%',
     backgroundColor: '#070d1a',
-    borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(205,243,255,0.30)',
+    borderRadius: rr(16), borderWidth: 1.5, borderColor: 'rgba(205,243,255,0.30)',
     paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18,
     shadowColor: ACCENT, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.22, shadowRadius: 18,
   },
@@ -878,7 +878,7 @@ const styles = StyleSheet.create({
   swipeTeaser: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     alignSelf: 'stretch', marginTop: 34,
-    borderRadius: 14, borderWidth: 1, borderColor: 'rgba(205,243,255,0.35)',
+    borderRadius: rr(14), borderWidth: 1, borderColor: 'rgba(205,243,255,0.35)',
     backgroundColor: 'rgba(205,243,255,0.06)', paddingVertical: 16, paddingHorizontal: 18,
     shadowColor: ACCENT, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.15, shadowRadius: 10,
   },
@@ -893,7 +893,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingVertical: 10,
     paddingHorizontal: 22,
-    borderRadius: 12,
+    borderRadius: rr(12),
     borderWidth: 1,
     borderColor: 'rgba(255,42,60,0.45)',
   },
@@ -915,7 +915,7 @@ const styles = StyleSheet.create({
   // so the video reads as "mounted in a frame" rather than a raw tacked-on box.
   videoFrame: {
     padding: SIG_FRAME_PAD,
-    borderRadius: 18,
+    borderRadius: rr(18),
     borderWidth: SIG_FRAME_BORDER,
     borderColor: 'rgba(205,243,255,0.55)',
     backgroundColor: C.lockedBg,
@@ -924,7 +924,7 @@ const styles = StyleSheet.create({
     shadowColor: ACCENT, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 16,
   },
   videoEmpty: {
-    alignSelf: 'stretch', flex: 1, minHeight: 160, borderRadius: 12,
+    alignSelf: 'stretch', flex: 1, minHeight: 160, borderRadius: rr(12),
     borderWidth: 1, borderColor: 'rgba(205,243,255,0.25)', borderStyle: 'dashed',
     backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24,
   },

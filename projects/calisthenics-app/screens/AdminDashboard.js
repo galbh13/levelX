@@ -537,6 +537,25 @@ export default function AdminDashboard({ navigation }) {
           {/* One tap into the coach's own player account (lib/accountSwitch). */}
           <AccountSwitchButton target="player" style={styles.switchBtn} />
         </View>
+        {/* SKILL LIBRARY — DRAFT of the 4-branch character builder
+            (lib/skillLibrary.js). Admin-only and code-only until launch. */}
+        <View style={styles.tutorialsRow}>
+          <View style={styles.tutorialsWrap}>
+            <TapScale style={[styles.tutorialsBar, styles.libraryBar]} onPress={() => navigation.navigate('SkillLibrary')}>
+              <View style={[styles.tutorialsPlay, styles.libraryIcon]}><Text style={[styles.tutorialsPlayIcon, styles.libraryInk]}>◆</Text></View>
+              <Text style={[styles.tutorialsText, styles.libraryInk]}>SKILL LIBRARY</Text>
+              <Text style={[styles.tutorialsChev, styles.libraryInk]}>›</Text>
+            </TapScale>
+          </View>
+          {/* ONBOARDING — place players on the new ranking (SkillOnboardingScreen). */}
+          <View style={styles.tutorialsWrap}>
+            <TapScale style={[styles.tutorialsBar, styles.libraryBar]} onPress={() => navigation.navigate('SkillOnboarding')}>
+              <View style={[styles.tutorialsPlay, styles.libraryIcon]}><Text style={[styles.tutorialsPlayIcon, styles.libraryInk]}>✓</Text></View>
+              <Text style={[styles.tutorialsText, styles.libraryInk]}>ONBOARDING</Text>
+              <Text style={[styles.tutorialsChev, styles.libraryInk]}>›</Text>
+            </TapScale>
+          </View>
+        </View>
       </Animated.View>
 
       {/* Body is always the same height (section header + fixed-height list area)
@@ -734,6 +753,10 @@ const styles = StyleSheet.create({
   tutorialsPlayIcon: { color: '#A970FF', fontSize: 10, marginLeft: 2 },
   tutorialsText: { flex: 1, fontFamily: F.heading, fontSize: 15, color: '#A970FF', letterSpacing: 3 },
   tutorialsChev: { fontFamily: F.heading, fontSize: 22, color: '#A970FF', marginTop: -2 },
+
+  libraryBar: { borderColor: '#1f5f7a', backgroundColor: 'rgba(79,184,232,0.08)', shadowColor: '#4FB8E8' },
+  libraryIcon: { borderColor: '#4FB8E8' },
+  libraryInk: { color: '#4FB8E8', marginLeft: 0 },
 
   // ─── Invite modal ───────────────────────────────────────────────────────────
   modalBackdrop: {
