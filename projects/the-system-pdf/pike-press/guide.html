@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The System — Straddle Press</title>
+<title>The System — Pike Press</title>
 <style>
   /* ---------- Brand tokens (from calisthenics-app/BRAND.md) ---------- */
   @font-face { font-family: "Exo2"; font-weight: 400; src: url("../assets/fonts/Exo2_400Regular.ttf"); }
@@ -1048,6 +1048,87 @@
   .xop .cnode small { font-size:26px; letter-spacing:6px; }
   .xop .cnode b { font-size:40px; margin-top:8px; letter-spacing:1px; }
   .xop .cnode { padding:40px 10px; }
+
+  /* real photos: mistakes + passive/active (2026-11-14) */
+  .ms1x .xstrip .ph, .ms2x .xstrip .ph { height:auto; aspect-ratio:516/1204; }
+  .ms1x .xstrip .ph img, .ms2x .xstrip .ph img { object-position:50% 50%; }
+  .apc .ph { position:relative; border-radius:18px; overflow:hidden; border:3px solid #9EE7FF; box-shadow:0 0 22px rgba(158,231,255,0.35); }
+  .apc.act .ph { border-color:var(--accent); box-shadow:0 0 22px rgba(74,158,191,0.45); }
+  .apc .ph img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block; }
+
+  /* pike: mobility session + 2-tier workouts (2026-11-14) */
+  .xmap.two { grid-template-columns:1fr 60px 1fr; }
+  .xses .xtier { margin-top:34px; }
+
+  /* requirements with background photos (2026-11-14) */
+  .rq.bgr { justify-content:flex-end; padding:0 40px 34px; }
+  .rq.bgr .bgp { position:absolute; inset:0; border-radius:20px; overflow:hidden; z-index:0; }
+  .rq.bgr .bgp img { width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .rq.bgr .bgp::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(5,9,18,0) 30%, rgba(5,9,18,0.82) 66%, rgba(5,9,18,0.96) 100%); }
+  .rq.bgr > :not(.bgp):not(.cn2) { position:relative; z-index:1; }
+  .rq.bgr .cn2 { z-index:2; }
+  .rq.bgr .hx { width:104px; height:116px; }
+  .rq.bgr .hx span { font-size:50px; }
+  .rq.bgr h3 { margin-top:10px; }
+  .rq.bgr p { text-shadow:0 2px 10px rgba(5,9,18,0.9); }
+
+  /* cover v2: game skill card (2026-11-14) */
+  .cv2 .inner { align-items:center; padding:64px 56px 50px; }
+  .cv2 .logo { width:560px; height:auto; }
+  .cvhero { position:relative; width:100%; flex:1; margin-top:40px; border-radius:24px; overflow:hidden; border:3px solid #9EE7FF;
+    box-shadow:0 0 34px rgba(74,158,191,0.6), inset 0 0 40px rgba(74,158,191,0.2); }
+  .cvhero > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 0%; }
+  .cvhero::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(5,9,18,0) 45%, rgba(5,9,18,0.85) 75%, rgba(5,9,18,0.97) 100%); }
+  .cvhero .cn2 { z-index:2; }
+  .cvbadge { position:absolute; z-index:3; top:28px; left:28px; padding:10px 22px; border-radius:999px; border:2px solid #FFD700; background:rgba(20,13,2,0.85);
+    color:#FFD700; font-weight:700; font-size:24px; letter-spacing:4px; text-transform:uppercase; box-shadow:0 0 20px rgba(255,215,0,0.55); text-shadow:0 0 10px rgba(255,215,0,0.7); }
+  .cvtitle { position:absolute; z-index:3; left:0; right:0; bottom:34px; text-align:center; }
+  .cvtitle h1 { font-weight:700; font-size:124px; line-height:1; letter-spacing:10px; text-transform:uppercase; color:var(--text); white-space:nowrap; }
+  .cvtitle h1 span { color:#9EE7FF; text-shadow:0 0 30px rgba(158,231,255,0.8); }
+  .cvtitle p { margin-top:14px; font-weight:600; font-size:34px; color:#9EE7FF; letter-spacing:1px; }
+  .cvreq { margin-top:28px; display:flex; align-items:center; gap:16px; padding:14px 28px; border-radius:999px; border:2px solid var(--accent);
+    background:rgba(74,158,191,0.12); font-size:28px; box-shadow:0 0 18px rgba(74,158,191,0.35); }
+  .cvreq span { color:var(--muted); letter-spacing:4px; text-transform:uppercase; font-weight:700; font-size:22px; }
+  .cvreq .ck { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:#9EE7FF; color:#050912; font-size:26px; letter-spacing:0; box-shadow:0 0 14px #9EE7FF; }
+  .cvreq b { color:var(--text); font-weight:700; letter-spacing:2px; text-transform:uppercase; }
+  .cvstats { width:100%; margin-top:28px; display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+  .cvs { border-radius:20px; border:3px solid var(--accent); background:radial-gradient(ellipse at 50% 0%, rgba(74,158,191,0.32), rgba(74,158,191,0.05) 70%), var(--panel);
+    box-shadow:0 0 22px rgba(74,158,191,0.4); padding:18px 8px 20px; text-align:center; }
+  .cvs b { display:block; font-weight:700; font-size:72px; line-height:1; color:#9EE7FF; text-shadow:0 0 22px rgba(158,231,255,0.85); }
+  .cvs span { display:block; margin-top:8px; font-weight:700; font-size:22px; letter-spacing:4px; text-transform:uppercase; color:var(--text); }
+  .cvxp { width:100%; margin-top:28px; }
+  .cvxp .lb { display:flex; justify-content:space-between; font-weight:700; font-size:22px; letter-spacing:4px; text-transform:uppercase; color:var(--accent); }
+  .cvxp .bar { margin-top:10px; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .cvxp .bar i { height:18px; border-radius:9px; border:2px solid var(--border); background:rgba(74,158,191,0.08); }
+  .cvxp .bar i:first-child { border-color:#9EE7FF; box-shadow:0 0 12px rgba(158,231,255,0.6); }
+  .cvby { margin-top:26px; font-size:26px; letter-spacing:6px; text-transform:uppercase; color:var(--muted); }
+  .cvby b { color:var(--text); font-weight:700; }
+
+  /* cover v2 round 2: banner badge on top edge, visible target corners, no quest bar (2026-11-14) */
+  .cvhero { overflow:visible; margin-top:62px; }
+  .cvhero > img { border-radius:21px; }
+  .cvhero::after { border-radius:21px; }
+  .cvhero .cn2 { width:58px; height:58px; border-color:#9EE7FF; border-width:0; z-index:2;
+    filter:drop-shadow(0 0 6px #9EE7FF) drop-shadow(0 0 2px #050912); }
+  .cvhero .cn2.a { top:22px; left:22px; border-top-width:6px; border-left-width:6px; }
+  .cvhero .cn2.b { top:22px; right:22px; border-top-width:6px; border-right-width:6px; }
+  .cvhero .cn2.c { bottom:22px; left:22px; border-bottom-width:6px; border-left-width:6px; }
+  .cvhero .cn2.d { bottom:22px; right:22px; border-bottom-width:6px; border-right-width:6px; }
+  .cvbadge { top:-31px; left:50%; transform:translateX(-50%); padding:0; border:0; border-radius:0; background:none; box-shadow:none;
+    filter:drop-shadow(0 0 14px rgba(255,215,0,0.75)); }
+  .cvbadge > span { display:block; padding:12px 48px; background:linear-gradient(180deg,#FFE766,#FFC400); color:#140d02;
+    clip-path:polygon(22px 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0 50%);
+    font-weight:700; font-size:28px; letter-spacing:6px; text-transform:uppercase; white-space:nowrap; text-shadow:none; }
+  .cvstats { margin-top:30px; }
+  .cvby { margin-top:auto; padding-top:24px; }
+
+  /* cover round 3: no badge, thicker target corners (2026-11-14) */
+  .cvhero { margin-top:44px; }
+  .cvhero .cn2 { width:66px; height:66px; }
+  .cvhero .cn2.a { border-top-width:9px; border-left-width:9px; }
+  .cvhero .cn2.b { border-top-width:9px; border-right-width:9px; }
+  .cvhero .cn2.c { border-bottom-width:9px; border-left-width:9px; }
+  .cvhero .cn2.d { border-bottom-width:9px; border-right-width:9px; }
 </style>
 </head>
 <body>
@@ -1057,18 +1138,23 @@
 </defs></svg>
 
 <!-- COVER -->
-<section class="page cover">
+<section class="page cv2">
   <div class="frame"><div class="inner">
     <img class="logo" src="../assets/img/logo_cut.png" alt="The System">
-    <h1 class="h-glow">Pike<span class="line2">Press</span></h1>
-    <p class="tagline">Straight arm press to handstand</p>
-    <div class="rail"><div class="nodes"><span class="chip">1</span><span class="chip">2</span><span class="chip">3</span></div></div>
-    <div class="stats">
-      <div class="card stat"><div class="n">3 Steps</div></div>
-      <div class="card stat"><div class="n">Mobility</div></div>
-      <div class="card stat"><div class="n">3 Workouts</div></div>
+    <div class="cvhero">
+      <img src="img/cover.jpg" alt=""><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i>
+      <div class="cvtitle">
+        <h1 class="h-glow">Pike <span>Press</span></h1>
+        <p>Straight arm press to handstand</p>
+      </div>
     </div>
-    <p class="sub by">By <b>Coach Gal Ben Hamo</b></p>
+    <div class="cvreq"><span class="ck">&#10003;</span><span>Requires</span><b>Straddle press</b></div>
+    <div class="cvstats">
+      <div class="cvs"><b>3</b><span>Steps</span></div>
+      <div class="cvs"><b>1</b><span>Mobility</span></div>
+      <div class="cvs"><b>2</b><span>Workouts</span></div>
+    </div>
+    <p class="cvby">By <b>Coach Gal Ben Hamo</b></p>
   </div></div>
 </section>
 
@@ -1077,9 +1163,9 @@
   <div class="frame"><div class="inner">
     <h2 class="h-glow">Requirements</h2>
     <div class="rqs">
-      <div class="rq"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><div class="hx"><svg viewBox="0 0 136 152"><polygon points="68,4 132,40 132,112 68,148 4,112 4,40" fill="rgba(74,158,191,0.22)" stroke="#9EE7FF" stroke-width="4" style="filter:drop-shadow(0 0 10px #4A9EBF)"/><polygon points="68,20 118,48 118,104 68,132 18,104 18,48" fill="none" stroke="#4A9EBF" stroke-width="2"/></svg><span>1</span></div><h3>Straddle press</h3><p>Press to a handstand with straight arms, <b>in a straddle</b>.</p></div>
+      <div class="rq bgr"><div class="bgp"><img src="img/rq_straddle.jpg" alt=""></div><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><div class="hx"><svg viewBox="0 0 136 152"><polygon points="68,4 132,40 132,112 68,148 4,112 4,40" fill="rgba(74,158,191,0.22)" stroke="#9EE7FF" stroke-width="4" style="filter:drop-shadow(0 0 10px #4A9EBF)"/><polygon points="68,20 118,48 118,104 68,132 18,104 18,48" fill="none" stroke="#4A9EBF" stroke-width="2"/></svg><span>1</span></div><h3>Straddle press</h3><p>Press to a handstand with straight arms, <b>in a straddle</b>.</p></div>
       <svg class="rlk" viewBox="0 0 60 84"><path d="M30 0V84" stroke="#4A9EBF" stroke-width="5" style="filter:drop-shadow(0 0 6px #4A9EBF)"/><path d="M12 28L30 46L48 28M12 50L30 68L48 50" fill="none" stroke="#9EE7FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 7px #9EE7FF)"/></svg>
-      <div class="rq"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><div class="hx"><svg viewBox="0 0 136 152"><polygon points="68,4 132,40 132,112 68,148 4,112 4,40" fill="rgba(74,158,191,0.22)" stroke="#9EE7FF" stroke-width="4" style="filter:drop-shadow(0 0 10px #4A9EBF)"/><polygon points="68,20 118,48 118,104 68,132 18,104 18,48" fill="none" stroke="#4A9EBF" stroke-width="2"/></svg><span>2</span></div><h3>Flexibility</h3><p>Fold forward with straight knees and put your <b>hands flat</b> on the floor.</p></div>
+      <div class="rq bgr"><div class="bgp"><img src="img/rq_active.jpg" alt=""></div><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><div class="hx"><svg viewBox="0 0 136 152"><polygon points="68,4 132,40 132,112 68,148 4,112 4,40" fill="rgba(74,158,191,0.22)" stroke="#9EE7FF" stroke-width="4" style="filter:drop-shadow(0 0 10px #4A9EBF)"/><polygon points="68,20 118,48 118,104 68,132 18,104 18,48" fill="none" stroke="#4A9EBF" stroke-width="2"/></svg><span>2</span></div><h3>Mobility</h3><p>Fold forward with straight knees in an <b>active stretch</b> and reach past your toes.</p></div>
     </div>
   </div></div>
 </section>
@@ -1088,7 +1174,7 @@
 <section class="page ch xop">
   <div class="frame"><div class="inner">
     <h2 class="h-glow">The Pike<span class="line2">Press</span></h2>
-    <p class="question">How do you press to a handstand with straight arms and your legs together?</p>
+    <p class="question">How do you pike press to a handstand?</p>
     <div class="xop-row">
       <div class="hud"><img src="img/opener.jpg" alt="Pike press, side view"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><span class="tg">Side view</span></div>
       <div class="chain">
@@ -1107,7 +1193,7 @@
       <div class="tr">
         <div class="rail"><i>1</i></div>
         <div class="ph"><img src="img/s1.jpg" alt=""><svg viewBox="0 0 900 1176" preserveAspectRatio="xMidYMid slice"><path d="M600 918V860H658 M792 860H850V918 M600 1042V1100H658 M792 1100H850V1042" fill="none" stroke="#9EE7FF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 8px #9EE7FF)"/></svg><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i></div>
-        <div class="tx"><h3>Positioning</h3><div class="bar2"></div><p>Feet together, hands flat on the floor, close to your feet. Rise onto the tips of your toes and <b>lean forward</b> until you reach the longest lever.</p></div>
+        <div class="tx"><h3>Positioning</h3><div class="bar2"></div><p>Feet together, hands flat on the floor. Rise onto the tips of your toes and <b>lean forward</b>.</p></div>
       </div>
       <div class="tr">
         <div class="rail"><i>2</i></div>
@@ -1117,7 +1203,7 @@
       <div class="tr end">
         <div class="rail"><i>3</i></div>
         <div class="ph"><img src="img/s3.jpg" alt=""><svg viewBox="0 0 900 1184" preserveAspectRatio="xMidYMid slice"><line x1="190" y1="700" x2="330" y2="700" stroke="#9EE7FF" stroke-width="26" stroke-linecap="round" marker-end="url(#ahA)" style="filter:drop-shadow(0 0 8px #9EE7FF)"/></svg><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i></div>
-        <div class="tx"><h3>Shoulder push</h3><div class="bar2"></div><p>As your hips finish rising, <b>push your shoulders</b> until your arms are vertical to the floor.</p></div>
+        <div class="tx"><h3>Shoulder push</h3><div class="bar2"></div><p>When you reach the longest lever, <b>push your shoulders</b> until your arms are vertical to the floor.</p></div>
       </div>
     </div>
   </div></div>
@@ -1128,18 +1214,35 @@
   <div class="frame"><div class="inner">
     <h2 class="h-glow">Passive<span class="line2">vs Active</span></h2>
     <div class="aps">
-      <div class="apc pas"><div class="ph tbd"><span>Photo</span></div><div class="tx"><h3>Passive</h3><div class="bar2"></div><p>Something external stretches you: <b>your arms, a friend, or a weight.</b></p></div></div>
-      <div class="apc act"><div class="ph tbd"><span>Photo</span></div><div class="tx"><h3>Active</h3><div class="bar2"></div><p>Your <b>opposite muscles</b> pull you into the stretch.</p></div></div>
+      <div class="apc pas"><div class="ph"><img src="img/passive.jpg" alt=""><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i></div><div class="tx"><h3>Passive</h3><div class="bar2"></div><p>Something external stretches you: <b>your arms, a friend, or a weight.</b></p></div></div>
+      <div class="apc act"><div class="ph"><img src="img/active.jpg" alt=""><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i></div><div class="tx"><h3>Active</h3><div class="bar2"></div><p>Your <b>opposite muscles</b> pull you into the stretch.</p></div></div>
     </div>
     <div class="apkey"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><p>The pike press happens in your <b>active</b> range.</p></div>
   </div></div>
 </section>
 
 <!-- MOBILITY SESSION -->
-<section class="page ch xses">
+<section class="page ch xwo xses">
   <div class="frame"><div class="inner">
     <h2 class="h-glow">Mobility <span style="color:var(--accent)">Session</span></h2>
-    <div class="tbd big"><span>Session goes here</span></div>
+    <div class="xtier"><div class="xcond"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><h4>Follow the plan.</h4><p>Or switch between active and passive by feel.</p></div></div>
+    <div class="xexs">
+      <div class="xw">
+        <div class="h"><span class="lt">A</span><h3>Standing pike stretch</h3></div>
+        <div class="sr"><span><small>Sets</small>2&ndash;3</span><span><small>Time</small>20 sec</span><span class="tm">&#9201; 60 sec rest</span></div>
+        <p><b>10 sec passive, then switch to active.</b></p>
+      </div>
+      <div class="xw">
+        <div class="h"><span class="lt">B</span><h3>Seated pike stretch</h3></div>
+        <div class="sr"><span><small>Sets</small>2&ndash;3</span><span><small>Time</small>20 sec</span><span class="tm">&#9201; 60 sec rest</span></div>
+        <p><b>10 sec passive, then switch to active.</b></p>
+      </div>
+      <div class="xw">
+        <div class="h"><span class="lt">C</span><h3>Pike compressions</h3></div>
+        <div class="sr"><span><small>Sets</small>2&ndash;3</span><span><small>Reps</small>5</span><span class="tm">&#9201; 60 sec rest</span></div>
+        <p><b>Use your best range of motion.</b></p>
+      </div>
+    </div>
   </div></div>
 </section>
 
@@ -1147,7 +1250,7 @@
 <section class="page ch ms1x xms">
   <div class="frame"><div class="inner">
     <h2 class="h-glow">Falling on<span class="line2">your back</span></h2>
-    <div class="xstrip"><div><div class="ph tbd"><span>Photo</span></div><div class="cap"><i></i><span>You reach the longest lever.</span></div></div><div><div class="ph tbd"><span>Photo</span></div><div class="cap"><i></i><span>You didn&rsquo;t push your shoulders.</span></div></div><div><div class="ph tbd"><span>Photo</span></div><div class="cap"><i></i><span>You fall on your back.</span></div></div></div>
+    <div class="xstrip"><div><div class="ph"><img src="img/m1_lever.jpg" alt=""><svg viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid slice"><line x1="254" y1="1148" x2="254" y2="658" stroke="#9EE7FF" stroke-width="9.8" stroke-dasharray="23.2 17.8" stroke-linecap="round" style="filter:drop-shadow(0 0 5px #9EE7FF)"/><line x1="254" y1="1148" x2="107" y2="658" stroke="#FF8A9B" stroke-width="10.7" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #FF8A9B)"/></svg></div><div class="cap"><i></i><span>You take off and raise your legs.</span></div></div><div><div class="ph"><img src="img/m1_nopush.jpg" alt=""><svg viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid slice"><line x1="249" y1="1147" x2="249" y2="744" stroke="#9EE7FF" stroke-width="9.4" stroke-dasharray="22.3 17.1" stroke-linecap="round" style="filter:drop-shadow(0 0 5px #9EE7FF)"/><line x1="249" y1="1147" x2="90" y2="744" stroke="#FF8A9B" stroke-width="10.3" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #FF8A9B)"/><line x1="103" y1="744" x2="225" y2="744" stroke="#9EE7FF" stroke-width="10.3" stroke-linecap="round" marker-end="url(#ahA)" style="filter:drop-shadow(0 0 5px #9EE7FF)"/><path d="M 129 709 L 197 778 M 197 709 L 129 778" stroke="#FF8A9B" stroke-width="11.1" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #FF8A9B)"/></svg></div><div class="cap"><i></i><span>You reach the longest lever, but don&rsquo;t push your shoulders.</span></div></div><div><div class="ph"><img src="img/m1_fall.jpg" alt=""><svg viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid slice"><path d="M 380 400 Q 250 -40 45 330" fill="none" stroke="#FF8A9B" stroke-width="11.1" stroke-linecap="round" marker-end="url(#ahP)" style="filter:drop-shadow(0 0 6px #FF8A9B)"/></svg></div><div class="cap"><i></i><span>You fall on your back.</span></div></div></div>
     <a class="cta-card reelcta" href="https://www.instagram.com/reel/DfVRdT1NGfL/">
       <h3>Detailed explanation</h3>
       <p class="body-txt">Watch me break this mistake down.</p>
@@ -1160,7 +1263,7 @@
 <section class="page ch ms2x xms">
   <div class="frame"><div class="inner">
     <h2 class="h-glow">Crashing on<span class="line2">your face</span></h2>
-    <div class="xstrip"><div><div class="ph tbd"><span>Photo</span></div><div class="cap"><i></i><span>You start leaning.</span></div></div><div><div class="ph tbd"><span>Photo</span></div><div class="cap"><i></i><span>You lean way past your hands.</span></div></div><div><div class="ph tbd"><span>Photo</span></div><div class="cap"><i></i><span>You crash on your face.</span></div></div></div>
+    <div class="xstrip"><div><div class="ph"><img src="img/m2_start.jpg" alt=""><svg viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid slice"><line x1="334" y1="1023" x2="334" y2="655" stroke="#9EE7FF" stroke-width="9.4" stroke-dasharray="22.3 17.1" stroke-linecap="round" style="filter:drop-shadow(0 0 5px #9EE7FF)"/><line x1="334" y1="1023" x2="197" y2="655" stroke="#FF8A9B" stroke-width="10.3" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #FF8A9B)"/></svg></div><div class="cap"><i></i><span>You start leaning.</span></div></div><div><div class="ph"><img src="img/m2_lean.jpg" alt=""><svg viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid slice"><line x1="270" y1="1019" x2="270" y2="649" stroke="#9EE7FF" stroke-width="11.2" stroke-dasharray="26.4 20.3" stroke-linecap="round" style="filter:drop-shadow(0 0 5px #9EE7FF)"/><line x1="270" y1="1019" x2="98" y2="649" stroke="#FF8A9B" stroke-width="12.2" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #FF8A9B)"/><line x1="82" y1="649" x2="-9" y2="649" stroke="#FF8A9B" stroke-width="12.2" stroke-linecap="round" marker-end="url(#ahP)" style="filter:drop-shadow(0 0 6px #FF8A9B)"/><line x1="118" y1="649" x2="240" y2="649" stroke="#9EE7FF" stroke-width="11.2" stroke-linecap="round" marker-end="url(#ahA)" style="filter:drop-shadow(0 0 5px #9EE7FF)"/></svg></div><div class="cap"><i></i><span>You lean way past your hands.</span></div></div><div><div class="ph"><img src="img/m2_crash.jpg" alt=""><svg viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid slice"><path d="M 316 707 Q 137 651 86 820" fill="none" stroke="#FF8A9B" stroke-width="12.2" stroke-linecap="round" marker-end="url(#ahP)" style="filter:drop-shadow(0 0 6px #FF8A9B)"/></svg></div><div class="cap"><i></i><span>You crash on your face.</span></div></div></div>
     <div class="xfix">
       <div class="bx c"><div class="hd"><span class="ic">!</span><h4>Cause</h4></div><p>Too much lean to make up for low mobility.</p></div>
       <div class="bx f"><div class="hd"><span class="ic">&#8593;</span><h4>Fix</h4></div><p>Build more active range of motion.</p></div>
@@ -1168,82 +1271,50 @@
   </div></div>
 </section>
 
-<!-- BEGINNERS -->
+<!-- WORKOUT 1: INTRO -->
 <section class="page ch xwo">
   <div class="frame"><div class="inner">
-    <h2 class="h-glow">Beginners</h2>
-    <div class="xtier"><div class="xmap"><div class="tn on">Beginners</div><b class=""></b><div class="tn ">Advanced</div><b class=""></b><div class="tn ">Masterclass</div></div>
-      <div class="xstem"><i class="v1" style="left:14.4%"></i><i class="hz" style="left:14.4%;right:50%"></i><i class="v2"></i></div><div class="xcond"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><h4>Condition goes here.</h4><p>Goal goes here.</p></div>
+    <h2 class="h-glow">Intro</h2>
+    <div class="xtier"><div class="xmap two"><div class="tn on">Intro</div><b class=""></b><div class="tn ">Inflation</div></div>
+      <div class="xstem"><i class="v1" style="left:calc(25% - 15px)"></i><i class="hz" style="left:calc(25% - 15px);right:50%"></i><i class="v2"></i></div><div class="xcond"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><h4>You have epic pressing strength.</h4><p>Now attach your legs and press. Unlock the next level with 3 pike presses in one session.</p></div>
     </div>
     <div class="xexs">
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">A</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
+      <div class="xw">
+        <div class="h"><span class="lt">A</span><h3>Negative pike press</h3></div>
+        <div class="sr"><span><small>Sets</small>1&ndash;2</span><span><small>Rep</small>1</span><span class="tm">&#9201; 60&ndash;90 sec rest</span></div>
+        <p><b>Let&rsquo;s generate some quality reps.</b></p>
       </div>
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">B</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
+      <div class="xw">
+        <div class="h"><span class="lt">B</span><h3>Pike press</h3></div>
+        <div class="sr"><span><small>Sets</small>1&ndash;3</span><span><small>Rep</small>1</span><span class="tm">&#9201; 90&ndash;120 sec rest</span></div>
+        <p><b>Max 3 attempts per session.</b> On a bad day, save your power for the next exercise.</p>
       </div>
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">C</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
+      <div class="xw">
+        <div class="h"><span class="lt">C</span><h3>Negative pike press</h3></div>
+        <div class="sr"><span><small>Sets</small>3&ndash;6</span><span><small>Rep</small>1</span><span class="tm">&#9201; 90 sec rest</span></div>
+        <p><b>Stack huge volume of one rep.</b> You just need to learn the hip movement, then it&rsquo;s unlocked.</p>
       </div>
     </div>
   </div></div>
 </section>
 
-<!-- ADVANCED -->
+<!-- WORKOUT 2: INFLATION -->
 <section class="page ch xwo">
   <div class="frame"><div class="inner">
-    <h2 class="h-glow">Advanced</h2>
-    <div class="xtier"><div class="xmap"><div class="tn done">Beginners</div><b class="lit"></b><div class="tn on">Advanced</div><b class=""></b><div class="tn ">Masterclass</div></div>
-      <div class="xstem"><i style="left:50%"></i></div><div class="xcond"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><h4>Condition goes here.</h4><p>Goal goes here.</p></div>
+    <h2 class="h-glow">Inflation</h2>
+    <div class="xtier"><div class="xmap two"><div class="tn done">Intro</div><b class="lit"></b><div class="tn on">Inflation</div></div>
+      <div class="xstem"><i class="v1" style="left:calc(75% + 15px)"></i><i class="hz" style="left:50%;right:calc(25% - 15px)"></i><i class="v2"></i></div><div class="xcond"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><h4>You can do 1 press consistently.</h4><p>One was hard, but inflation hits calisthenics too. Raise your total presses every session.</p></div>
     </div>
     <div class="xexs">
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">A</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
+      <div class="xw">
+        <div class="h"><span class="lt">A</span><h3>Negative pike press</h3></div>
+        <div class="sr"><span><small>Sets</small>1</span><span><small>Rep</small>1</span><span class="tm">&#9201; 90 sec rest</span></div>
+        <p><b>I challenge you to stop at the bottom for 2 seconds</b> while you focus on your compression.</p>
       </div>
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">B</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
-      </div>
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">C</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
-      </div>
-    </div>
-  </div></div>
-</section>
-
-<!-- MASTERCLASS -->
-<section class="page ch xwo">
-  <div class="frame"><div class="inner">
-    <h2 class="h-glow">Masterclass</h2>
-    <div class="xtier"><div class="xmap"><div class="tn done">Beginners</div><b class="lit"></b><div class="tn done">Advanced</div><b class="lit"></b><div class="tn on">Masterclass</div></div>
-      <div class="xstem"><i class="v1" style="left:85.6%"></i><i class="hz" style="left:50%;right:14.4%"></i><i class="v2"></i></div><div class="xcond"><i class="cn2 a"></i><i class="cn2 b"></i><i class="cn2 c"></i><i class="cn2 d"></i><h4>Condition goes here.</h4><p>Goal goes here.</p></div>
-    </div>
-    <div class="xexs">
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">A</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
-      </div>
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">B</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
-      </div>
-      <div class="xw tbdw">
-        <div class="h"><span class="lt">C</span><h3>Exercise</h3></div>
-        <div class="sr"><span><small>Sets</small>&ndash;</span><span><small>Reps</small>&ndash;</span><span class="tm">&#9201; &ndash; rest</span></div>
-        <p>Note.</p>
+      <div class="xw">
+        <div class="h"><span class="lt">B</span><h3>Pike press</h3></div>
+        <div class="sr"><span><small>Sets</small>4&ndash;6</span><span><small>Reps</small>1&ndash;3</span><span class="tm">&#9201; 150&ndash;210 sec rest</span></div>
+        <p><b>Write down your total presses every workout and raise it every week.</b> Today we&rsquo;re stacking!</p>
       </div>
     </div>
   </div></div>
