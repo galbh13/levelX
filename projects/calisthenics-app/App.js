@@ -77,6 +77,7 @@ import { playSwoosh, primeSfx } from './lib/sfx';
 import SystemIntro from './components/SystemIntro';
 import IntroBoundary from './components/IntroBoundary';
 import ScreenFrame from './components/ScreenFrame';
+import { keepPushFresh, listenForTaps } from './lib/push';
 
 // One-line kill switch for the cold-start title sequence.
 const INTRO_ENABLED = true;
@@ -752,6 +753,13 @@ export default function App() {
 
   const [session, setSession] = useState(undefined); // undefined = loading
   const [role, setRole]       = useState(null);
+
+  // Push notifications (players only): save this device's token + CURRENT
+  // timezone now and on every return to the foreground (travel-proof 9am),
+  // and route a tapped notification to its screen. See lib/push.js.
+  const pushUserId = role === 'player' ? session?.user?.id : null;
+  useEffect(() => keepPushFresh(pushUserId), [pushUserId]);
+  useEffect(() => (pushUserId ? listenForTaps(navRef) : undefined), [pushUserId]);
   // An invited player still holding the shared starter password — the app is
   // blocked behind SetPasswordScreen until they pick their own.
   const [mustChangePw, setMustChangePw] = useState(false);

@@ -2106,3 +2106,9 @@ PROFILE → THE SYSTEM → **TUTORIAL** (no longer the guided tour; that stays b
 - Clips go to **Cloudinary** (`uploadVideoToCloudinary`, 100 MB cap), NOT Supabase:
   Supabase's free plan rejects any file over 50 MB, and the coach's phone clips are
   HEVC at ~70 MB for 3 min of 1080p. Cloudinary takes them and serves H.264.
+
+## PUSH NOTIFICATIONS (2026-12-01)
+- [lib/push.js](lib/push.js): players register their device on every open/foreground via rpc `register_push_token` (token + CURRENT IANA timezone → `push_tokens`, migration `20261201_push_tokens.sql`). Timezone refresh = 9am follows a player who travels.
+- expo-notifications/expo-device are loaded GUARDED (`requireOptionalNativeModule`) so OTAs on the same pinned runtimeVersion don't crash binaries built before push — push is just off there until a store update.
+- Edge fns: `send-push` (admin → one player; kinds in MESSAGES; `plan_started` fired from FourWeekPlanScreen START) and `checkup-reminders` (hourly pg_cron, `x-cron-secret` = CRON_SECRET secret, deploy with `--no-verify-jwt`): 9am local on checkup_day + grace day, skipped if submitted since that day began. Shared sender `functions/_shared/expoPush.ts` (prunes DeviceNotRegistered tokens).
+- Taps route via `data.screen`: `checkup` → Checkup tab, `plan` → Personal/FourWeekPlan.

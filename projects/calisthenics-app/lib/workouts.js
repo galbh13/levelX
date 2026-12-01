@@ -14,7 +14,9 @@ export const WORKOUT_TYPES = [
   { k: 'function',  l: 'FUNCTION',  color: '#D9B65A' },
   // FITNESS (Gal, 2026-11-30): ready-made programs that MIX branches (push-ups +
   // pull-ups + legs…) for people who want to get fit — sorted by GOAL, not skill.
-  { k: 'fitness',   l: 'FITNESS',   color: '#FF6FB5' },
+  // It is THE type for any MIXED workout (half pull, half push…), so it wears
+  // the system's own blue — same as the old STATIC (Gal, 2026-12-01).
+  { k: 'fitness',   l: 'FITNESS',   color: '#4A9EBF' },
   { k: 'imaginary', l: 'IMAGINARY', color: '#A970FF' },
   { k: 'dynamic',   l: 'DYNAMIC',   color: '#FF4D4D' },
 ];

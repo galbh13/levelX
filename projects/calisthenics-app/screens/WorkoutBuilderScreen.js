@@ -36,6 +36,7 @@ export default function WorkoutBuilderScreen({ navigation, route }) {
   const [players, setPlayers] = useState([]);
   const [playerId, setPlayerId] = useState(route?.params?.studentId ?? null);
   const [picking, setPicking] = useState(false);
+  const [pickQuery, setPickQuery] = useState('');
   const [name, setName] = useState('');
   const [tag, setTag] = useState({ type: 'pull', skill: null });
   const [blocks, setBlocks] = useState([]);           // the library
@@ -57,6 +58,11 @@ export default function WorkoutBuilderScreen({ navigation, route }) {
   }, []);
 
   const player = players.find(p => p.id === playerId) ?? null;
+  const pickList = useMemo(() => {
+    const q = pickQuery.trim().toLowerCase();
+    if (!q) return players;
+    return players.filter(p => (p.full_name ?? '').toLowerCase().includes(q) || (p.email ?? '').toLowerCase().includes(q));
+  }, [players, pickQuery]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return blocks.filter(b => (!filter.type || b.type_key === filter.type)
@@ -258,15 +264,44 @@ export default function WorkoutBuilderScreen({ navigation, route }) {
         {picking && (
           <View style={styles.overlay}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setPicking(false)} />
-            <View style={styles.sheet}>
-              <Text style={styles.sheetTitle}>WHO IS IT FOR?</Text>
-              <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-                {players.map(p => (
-                  <Pressable key={p.id} onPress={() => { setPlayerId(p.id); setPicking(false); }}
-                    style={({ pressed }) => [styles.sheetRow, p.id === playerId && styles.sheetRowOn, pressed && styles.pressed]}>
-                    <Text style={[styles.sheetName, p.id === playerId && { color: P.ice }]}>{(p.full_name || p.email).toUpperCase()}</Text>
-                  </Pressable>
-                ))}
+            <View style={[styles.sheet, wide && styles.sheetWide]}>
+              <View style={styles.sheetHead}>
+                <Text style={styles.sheetTitle}>WHO IS IT FOR?</Text>
+                <Pressable onPress={() => setPicking(false)} hitSlop={10} style={styles.sheetClose}>
+                  <Text style={styles.sheetCloseText}>✕</Text>
+                </Pressable>
+              </View>
+              <View style={styles.searchWrap}>
+                <Text style={styles.searchIcon}>⌕</Text>
+                <TextInput value={pickQuery} onChangeText={setPickQuery} autoFocus
+                  placeholder="Search players by name or email…" placeholderTextColor={P.muted}
+                  style={styles.searchInput} />
+                {!!pickQuery && (
+                  <Pressable onPress={() => setPickQuery('')} hitSlop={8}><Text style={styles.searchClear}>✕</Text></Pressable>
+                )}
+              </View>
+              <Text style={styles.sheetCount}>{pickList.length} player{pickList.length === 1 ? '' : 's'}</Text>
+              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {pickList.length === 0 ? (
+                  <Text style={styles.sheetEmpty}>No player matches "{pickQuery}".</Text>
+                ) : pickList.map(p => {
+                  const on = p.id === playerId;
+                  const label = p.full_name || p.email || '?';
+                  const initials = label.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+                  return (
+                    <Pressable key={p.id} onPress={() => { setPlayerId(p.id); setPicking(false); setPickQuery(''); }}
+                      style={({ pressed }) => [styles.sheetRow, on && styles.sheetRowOn, pressed && styles.pressed]}>
+                      <View style={[styles.avatar, on && { borderColor: P.ice, backgroundColor: 'rgba(158,231,255,0.15)' }]}>
+                        <Text style={[styles.avatarText, on && { color: P.ice }]}>{initials}</Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.sheetName, on && { color: P.ice }]} numberOfLines={1}>{label.toUpperCase()}</Text>
+                        {!!p.email && !!p.full_name && <Text style={styles.sheetEmail} numberOfLines={1}>{p.email}</Text>}
+                      </View>
+                      {on && <Text style={styles.sheetCheck}>✓</Text>}
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
             </View>
           </View>
@@ -334,9 +369,23 @@ const styles = StyleSheet.create({
   barSolidText: { fontFamily: F.roundHeavy, fontSize: 13.5, letterSpacing: 2, color: P.bg },
 
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,5,12,0.85)', alignItems: 'center', justifyContent: 'center', padding: 18, zIndex: 60 },
-  sheet: { width: '100%', maxWidth: 480, backgroundColor: P.panel, borderWidth: 1, borderColor: P.border, borderRadius: 28, padding: 18, gap: 10 },
-  sheetTitle: { fontFamily: F.round, fontSize: 13, letterSpacing: 3, color: P.ice, textAlign: 'center', marginBottom: 4 },
-  sheetRow: { paddingHorizontal: 18, paddingVertical: 13, borderRadius: 999, marginBottom: 6, borderWidth: 1, borderColor: 'transparent' },
+  sheet: { width: '100%', maxWidth: 620, height: '88%', backgroundColor: P.panel, borderWidth: 1.5, borderColor: P.border, borderRadius: 32, padding: 22, gap: 14 },
+  sheetWide: { maxWidth: 860, height: '82%', padding: 30 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  sheetTitle: { fontFamily: F.roundHeavy, fontSize: 22, letterSpacing: 3, color: P.text, textAlign: 'center' },
+  sheetClose: { position: 'absolute', right: 0, width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: P.border, alignItems: 'center', justifyContent: 'center', backgroundColor: P.deep },
+  sheetCloseText: { fontFamily: F.round, fontSize: 15, color: P.soft },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderColor: P.ice, borderRadius: 999, paddingHorizontal: 22, backgroundColor: P.deep, minHeight: 60 },
+  searchIcon: { fontSize: 24, color: P.ice },
+  searchInput: { flex: 1, fontFamily: F.round, fontSize: 18, color: P.text, paddingVertical: 16, outlineStyle: 'none' },
+  searchClear: { fontSize: 16, color: P.soft, paddingHorizontal: 4 },
+  sheetCount: { fontFamily: F.roundSemi, fontSize: 13, color: P.soft, paddingHorizontal: 8 },
+  sheetEmpty: { fontFamily: F.roundSemi, fontSize: 15, color: P.soft, textAlign: 'center', paddingVertical: 30 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: P.border, backgroundColor: P.deep },
   sheetRowOn: { borderColor: P.ice, backgroundColor: 'rgba(158,231,255,0.08)' },
-  sheetName: { fontFamily: F.round, fontSize: 15, letterSpacing: 1, color: P.text },
+  avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: P.border, alignItems: 'center', justifyContent: 'center', backgroundColor: P.panel },
+  avatarText: { fontFamily: F.roundHeavy, fontSize: 16, color: P.soft },
+  sheetName: { fontFamily: F.round, fontSize: 18, letterSpacing: 1, color: P.text },
+  sheetEmail: { fontFamily: F.roundSemi, fontSize: 13, color: P.soft },
+  sheetCheck: { fontFamily: F.roundHeavy, fontSize: 20, color: P.ice, paddingRight: 8 },
 });

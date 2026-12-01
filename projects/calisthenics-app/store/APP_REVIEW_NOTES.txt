@@ -1,0 +1,35 @@
+DEMO ACCOUNT
+The demo login is in the Sign-In Information fields above.
+
+SCREEN RECORDING
+<LINK TO THE SCREEN RECORDING>
+
+1. SCREEN RECORDING
+The recording above was captured on a physical iPhone running the latest iOS. It starts at app launch and shows login, the main tabs (Home, Skills, Workouts, Profile, Check-up), a workout session, and account deletion (Profile > Player Card > Delete Account).
+
+2. PURPOSE AND AUDIENCE
+The System is a calisthenics and handstand training app for the clients of my one-on-one online coaching. Each player gets a personal skill tree, a weekly workout schedule, daily quests and a weekly check-up where they upload training videos for my feedback. It replaces scattered spreadsheets and chat messages with one structured place to train, track progress and get coached.
+
+3. HOW TO ACCESS THE MAIN FEATURES
+- Log in with the demo account above. There is no in-app sign-up: as the coach, I create each player's account, and they receive their login by email.
+- Home: today's workouts and daily quests. Tap a workout to start Workout Mode and log sets.
+- Skills: the player's quests and skill tree, and the skill shop to start new ones.
+- Workouts: the weekly schedule and the workout library.
+- Profile: Player Card (photo, signature move video, Delete Account), 4-week plan, leaderboard.
+- Check-up: the weekly form with questions and video uploads.
+
+4. EXTERNAL SERVICES
+- Supabase: login, database and file storage
+- Cloudinary: video processing for uploaded clips
+- Expo: app updates and push notifications (via Apple Push Notification service)
+- Gmail: sends the welcome email with login details when I create an account
+The app uses no AI services, no third-party login and no payment processor.
+
+5. REGIONAL DIFFERENCES
+None. The app works the same in all regions.
+
+6. REGULATED INDUSTRY
+Not applicable. This is a fitness training app. It gives no medical advice, and all content is my own original coaching material.
+
+PAYMENTS
+The app contains no purchases and no paid digital content. Coaching is a personal one-on-one service between me and my clients and is arranged outside the app.

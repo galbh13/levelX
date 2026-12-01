@@ -55,3 +55,6 @@ supabase/functions/invite-player/preview.txt
 
 # iOS signing (points at C:/Users/Admin/.appstore — never commit)
 credentials.json
+
+# Firebase service-account private key (FCM push) — NEVER commit
+*firebase-adminsdk*.json

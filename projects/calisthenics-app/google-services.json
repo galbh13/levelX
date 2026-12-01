@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "968508528158",
+    "project_id": "the-system-b8231",
+    "storage_bucket": "the-system-b8231.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:968508528158:android:f93b392ba675bb2a7b000f",
+        "android_client_info": {
+          "package_name": "com.galbenhamo.thesystem"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJOFLymk8pGtuKJ8obXqjH0t5KvQyHWPk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

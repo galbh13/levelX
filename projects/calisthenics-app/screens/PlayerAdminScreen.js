@@ -166,15 +166,9 @@ export default function PlayerAdminScreen({ navigation, route }) {
         >
           <PlayerHero name={player?.full_name || '(no name)'} email={email} avatarUrl={avatarUrl} />
 
-          {/* JOB switch — which class ladder this player trains. Admin-only. */}
-          <View style={styles.jobBlock}>
-            <View style={styles.jobLabelRow}>
-              <Text style={styles.jobLabel}>JOB</Text>
-              {switching && <ActivityIndicator size="small" color={ACCENT} />}
-            </View>
-            <JobSwitch jobs={JOBS} value={job} disabled={switching} onSelect={switchJob} />
-            {jobError && <Text style={styles.jobError}>{jobError}</Text>}
-          </View>
+          {/* JOB switch removed (Gal, 2026-12-01): the new skill system replaced
+              jobs/class ladders, so there is nothing to switch. JobSwitch +
+              switchJob are left dormant below. */}
 
           <View style={styles.actions}>
             {actions.map((a, i) => (

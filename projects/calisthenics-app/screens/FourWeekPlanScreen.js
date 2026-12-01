@@ -15,6 +15,7 @@ import {
   planProgress, weekState, weekDates, formatDay, addDays, DAYS_PER_WEEK,
 } from '../lib/fourWeekPlan';
 import { israelToday } from '../lib/israelDate';
+import { sendPush } from '../lib/push';
 
 // ─── THE 4-WEEK PLAN ────────────────────────────────────────────────────────────
 // The special node on the PROFILE tab, and the coach's onboarding runway. Why it
@@ -326,6 +327,7 @@ function StartBlock({ startedOn, progress, today, playerId, onChange }) {
       const date = when === 'today' ? today : addDays(today, 1);
       await setPlanStart(playerId, date);
       onChange(date);
+      sendPush(playerId, 'plan_started'); // pop-up on the player's phone (fire-and-forget)
     } catch (e) {
       console.error('[FourWeekPlanScreen] setPlanStart:', e);
       setError(e?.message || 'Could not set the start date.');

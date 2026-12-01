@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "com.galbenhamo.thesystem",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#050912"
@@ -38,6 +39,10 @@
     "plugins": [
       "expo-font",
       "expo-video",
+      [
+        "expo-notifications",
+        { "color": "#9EE7FF" }
+      ],
       [
         "expo-image-picker",
         {
