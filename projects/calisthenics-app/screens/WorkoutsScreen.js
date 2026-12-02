@@ -457,7 +457,9 @@ export default function WorkoutsScreen({ navigation, route }) {
   // → no tabs at all, one plain list.
   const editCatKey = (w) => (EDIT_ACCESSORY_CATS.has(w?.category) ? 'acc' : 'power');
   const { editCandidates, editCats, editCounts } = useMemo(() => {
-    const editCandidates = allWorkouts.filter(w => !selectedDayWorkouts.some(dw => dw.id === w.id));
+    // Imaginary workouts are daily quests, not training — EDIT DAY never lists them
+    // (they stay scheduled where they are; Home shows them under DAILY QUESTS).
+    const editCandidates = allWorkouts.filter(w => !isImaginary(w) && !selectedDayWorkouts.some(dw => dw.id === w.id));
     const editCounts = {};
     for (const w of editCandidates) {
       const k = editCatKey(w);
@@ -1056,11 +1058,11 @@ export default function WorkoutsScreen({ navigation, route }) {
               EDIT · {fmtDisplayDate(selectedDay?.dateStr)}
             </Text>
             {/* Current workouts for this date */}
-            {selectedDayWorkouts.length > 0 && (
+            {selectedDayWorkouts.some(w => !isImaginary(w)) && (
               <>
                 <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>{G_EDIT ? "TODAY'S MISSIONS" : 'CURRENTLY'}</Text>
                 <View style={styles.assignedChips}>
-                  {selectedDayWorkouts.map(w => (
+                  {selectedDayWorkouts.filter(w => !isImaginary(w)).map(w => (
                     <View key={w.id} style={styles.assignedChip}>
                       <Text style={styles.assignedChipText} numberOfLines={2}>{w.title?.toUpperCase()}</Text>
                       <TouchableOpacity
