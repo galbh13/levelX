@@ -15,6 +15,47 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { sendExpoPush, type PushMessage } from '../_shared/expoPush.ts';
 
 const SLOTS = { checkup: 9 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
+
+// ── The voice. Each scenario is a POOL; one line is picked at random per send.
+// {w} = workout title, {n} = how many are left. Add lines freely.
+const COPY = {
+  checkupDay: [
+    ['Today is check-up day 📋', "Upload this week's check-up for your coach."],
+    ['Check-up day 📋', 'Film it, fill it, send it. Your coach is waiting.'],
+    ['Report time 🎬', "This week's check-up is due today."],
+  ],
+  checkupGrace: [
+    ['Check-up — last chance ⏳', "You still haven't sent this week's check-up. Upload it today."],
+    ['Your coach is still waiting 👀', 'Last day for the check-up. Make it count.'],
+  ],
+  trainingOne: [
+    ["Today's training is waiting 💪", '{w} — still not done. Let\'s go.'],
+    ['{w} is calling 📞', "Don't leave it hanging. Get it done."],
+    ['Clock is ticking ⏱️', '{w} won\'t train itself.'],
+  ],
+  trainingMany: [
+    ["Today's training is waiting 💪", '{n} workouts left today. Let\'s go.'],
+    ['{n} workouts on the board 🔥', 'The day isn\'t over. Neither are you.'],
+  ],
+  quests: [
+    ['Daily quests still open ⚡', '{n} left today. Finish before the day ends.'],
+    ['Quest log not cleared 🗡️', '{n} daily quests waiting. Close them out.'],
+    ['Almost there ⚡', 'Just {n} daily quests between you and a clean day.'],
+  ],
+  steps: [
+    ['Get off the couch 🛋️', 'Your steps are not going to walk themselves. Move.'],
+    ['Stop being lazy 👟', "Steps aren't done. Shoes on, door open, go."],
+    ['The couch is winning 😴', "Don't let it. Go finish your steps."],
+    ['Your step counter is crying 📉', 'Take it for a walk. Finish your steps.'],
+    ['Lazy mode detected 🚨', 'Steps still open. Get up and walk it off.'],
+  ],
+};
+const pick = (pool: string[][], vars: Record<string, string | number> = {}) => {
+  const [t, b] = pool[Math.floor(Math.random() * pool.length)];
+  const fill = (s: string) => s.replace(/\{(\w)\}/g, (_, k) => String(vars[k] ?? ''));
+  return [fill(t), fill(b)] as const;
+};
+const isSteps = (title: string | null | undefined) => /\bsteps?\b/i.test(title ?? '');
 const WINDOW_MIN = 30; // cron runs every 30 min; a slot matches once
 const DAY_IDX: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
@@ -98,10 +139,8 @@ Deno.serve(async (req) => {
       if (d && new Date(s.submitted_at) >= d.since) checkupDue.delete(s.student_id);
     }
     for (const [uid, d] of checkupDue) {
-      push(uid,
-        d.grace ? 'Check-up — last chance ⏳' : 'Today is check-up day 📋',
-        d.grace ? "You still haven't sent this week's check-up. Upload it today." : "Upload this week's check-up for your coach.",
-        'checkup');
+      const [t, b] = pick(d.grace ? COPY.checkupGrace : COPY.checkupDay);
+      push(uid, t, b, 'checkup');
     }
   }
 
@@ -154,9 +193,10 @@ Deno.serve(async (req) => {
     for (const [uid, list] of day) {
       const open = list.filter(w => !w.completed && w.category !== 'imaginary');
       if (!open.length) continue;
-      push(uid, "Today's training is waiting 💪",
-        open.length === 1 ? `${open[0].title} — still not done. Let's go.` : `${open.length} workouts left today. Let's go.`,
-        'home');
+      const [t, b] = open.length === 1
+        ? pick(COPY.trainingOne, { w: open[0].title })
+        : pick(COPY.trainingMany, { n: open.length });
+      push(uid, t, b, 'home');
     }
   }
 
@@ -164,7 +204,7 @@ Deno.serve(async (req) => {
   if (questsDue.size) {
     const uids = [...questsDue];
     const [{ data: qs }, { data: done }, day] = await Promise.all([
-      admin.from('daily_quests').select('id, student_id').in('student_id', uids).eq('active', true),
+      admin.from('daily_quests').select('id, student_id, title').in('student_id', uids).eq('active', true),
       admin.from('daily_quest_completions').select('daily_quest_id, student_id, completion_date')
         .in('student_id', uids).in('completion_date', [...new Set(uids.map(u => dateOf.get(u)!))]),
       todaysWorkouts(uids),
@@ -175,13 +215,14 @@ Deno.serve(async (req) => {
       .map((d: { daily_quest_id: string; student_id: string }) => `${d.student_id}|${d.daily_quest_id}`));
     for (const uid of uids) {
       const openQuests = (qs ?? []).filter((q: { id: string; student_id: string }) =>
-        q.student_id === uid && !doneSet.has(`${uid}|${q.id}`)).length;
-      const openImag = (day.get(uid) ?? []).filter(w => !w.completed && w.category === 'imaginary').length;
-      const n = openQuests + openImag;
+        q.student_id === uid && !doneSet.has(`${uid}|${q.id}`));
+      const openImag = (day.get(uid) ?? []).filter(w => !w.completed && w.category === 'imaginary');
+      const n = openQuests.length + openImag.length;
       if (!n) continue;
-      push(uid, 'Daily quests still open ⚡',
-        n === 1 ? '1 daily quest left today. Finish it before the day ends.' : `${n} daily quests left today. Finish them before the day ends.`,
-        'home');
+      // An open STEPS quest gets the get-off-the-couch treatment.
+      const steps = [...openQuests, ...openImag].some((q: { title?: string }) => isSteps(q.title));
+      const [t, b] = pick(steps ? COPY.steps : COPY.quests, { n });
+      push(uid, t, b, 'home');
     }
   }
 

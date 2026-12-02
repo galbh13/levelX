@@ -14,16 +14,23 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const MESSAGES: Record<string, { title: string; body: string; screen: string }> = {
+// Each kind = a pool of [title, body]; one is picked at random per send.
+const MESSAGES: Record<string, { pool: string[][]; screen: string }> = {
   plan_started: {
-    title: 'Your 4-week plan is ready 🔥',
-    body: 'Your coach just started your plan. Tap to see week 1.',
     screen: 'plan',
+    pool: [
+      ['Your 4-week plan is ready 🔥', 'Your coach just started your plan. Tap to see week 1.'],
+      ['New mission unlocked 🗺️', 'Your 4-week plan is live. Week 1 starts now.'],
+      ['The runway is set ✈️', 'Your coach built your next 4 weeks. Take a look.'],
+    ],
   },
   checkup_feedback: {
-    title: 'Your coach replied 💬',
-    body: 'Feedback on your check-up is in. Tap to see it.',
     screen: 'checkup',
+    pool: [
+      ['Your coach replied 💬', 'Feedback on your check-up is in. Tap to see it.'],
+      ['Feedback just landed 🎯', 'Your coach watched your check-up. See what they said.'],
+      ['Verdict is in 🎬', 'Your check-up feedback is waiting for you.'],
+    ],
   },
 };
 
@@ -52,8 +59,9 @@ Deno.serve(async (req) => {
   const { data: tokens } = await admin.from('push_tokens').select('token').eq('user_id', body.user_id);
   if (!tokens?.length) return json({ ok: true, sent: 0, note: 'Player has no device with notifications on.' });
 
+  const [title, text] = msg.pool[Math.floor(Math.random() * msg.pool.length)];
   const result = await sendExpoPush(admin, tokens.map((t: { token: string }) => ({
-    to: t.token, title: msg.title, body: msg.body, data: { screen: msg.screen },
+    to: t.token, title, body: text, data: { screen: msg.screen },
   })));
   return json({ ok: true, ...result });
 });
