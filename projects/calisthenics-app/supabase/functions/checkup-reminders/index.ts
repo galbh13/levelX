@@ -1,17 +1,26 @@
-// checkup-reminders — runs EVERY HOUR (pg_cron, see 20261201_push_tokens.sql).
-// For each device, it works out the player's LOCAL time from the timezone the
-// phone last reported (the app refreshes it on every open, so it follows them
-// when they travel). If it is the 9 o'clock hour there:
-//   • local weekday == checkup_day        → "Today is check-up day"
-//   • local weekday == checkup_day + 1    → grace day: "Last chance"
-// …and only if they haven't submitted since that check-up day began.
+// checkup-reminders — THE reminder engine (name kept so the cron URL never
+// changes). Runs every 30 min (pg_cron '0,30 * * * *'). For each device it
+// works out the player's LOCAL time from the timezone the phone last reported
+// (re-saved on every app open, so it follows them when they travel), and sends
+// whatever is due in that half-hour slot:
+//   09:00  check-up day (and the grace day after) — only if not submitted yet
+//   18:00  today's training — only if a scheduled workout is still not done
+//   19:30  daily quests — only if a daily quest / imaginary workout is still open
+// Check-up FEEDBACK is not here: it's sent the moment the coach replies
+// (send-push, kind 'checkup_feedback').
+// "Today" mirrors what the app itself shows: workouts are keyed by the UTC
+// date, daily-quest completions by the Israel date (see HomeScreen).
 // Protected by the CRON_SECRET header — nobody else can trigger it.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { sendExpoPush, type PushMessage } from '../_shared/expoPush.ts';
 
-const SEND_HOUR = 9;
+const SLOTS = { checkup: 9 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
+const WINDOW_MIN = 30; // cron runs every 30 min; a slot matches once
 const DAY_IDX: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+type Tok = { token: string; user_id: string; timezone: string };
+type Due = { grace: boolean; since: Date };
 
 function localNow(tz: string, now: Date) {
   try {
@@ -24,6 +33,7 @@ function localNow(tz: string, now: Date) {
     return null; // unknown timezone string
   }
 }
+const inSlot = (mins: number, slot: number) => mins >= slot && mins < slot + WINDOW_MIN;
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CRON_SECRET');
@@ -31,57 +41,142 @@ Deno.serve(async (req) => {
     return new Response('Forbidden', { status: 403 });
   }
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // Optional { force: 'checkup' | 'training' | 'quests', user_id } for testing.
+  let force: { force?: string; user_id?: string } = {};
+  try { force = await req.json(); } catch { /* empty body from cron */ }
   const now = new Date();
 
-  const { data: tokens } = await admin.from('push_tokens').select('token, user_id, timezone');
-  if (!tokens?.length) return Response.json({ ok: true, sent: 0 });
+  const { data: tokRows } = await admin.from('push_tokens').select('token, user_id, timezone');
+  const tokens: Tok[] = (tokRows ?? []).filter((t: Tok) => !force.user_id || t.user_id === force.user_id);
+  if (!tokens.length) return Response.json({ ok: true, sent: 0 });
 
-  const userIds = [...new Set(tokens.map((t: { user_id: string }) => t.user_id))];
-  const { data: players } = await admin.from('profiles')
-    .select('id, checkup_day, role').in('id', userIds).not('checkup_day', 'is', null);
-  const dayOf = new Map((players ?? []).filter((p: { role: string }) => p.role !== 'admin')
-    .map((p: { id: string; checkup_day: number }) => [p.id, p.checkup_day]));
+  const { data: profs } = await admin.from('profiles')
+    .select('id, role, checkup_day').in('id', [...new Set(tokens.map(t => t.user_id))]);
+  const prof = new Map((profs ?? []).filter((p: { role: string }) => p.role !== 'admin')
+    .map((p: { id: string; checkup_day: number | null }) => [p.id, p]));
 
-  // Who is due / on grace right now (by THEIR clock) → since when it counts.
-  const due = new Map<string, { grace: boolean; since: Date }>();
+  // Bucket each player into the slot their local clock is in right now.
+  const checkupDue = new Map<string, Due>();
+  const trainingDue = new Set<string>();
+  const questsDue = new Set<string>();
   for (const t of tokens) {
-    const cd = dayOf.get(t.user_id);
-    if (cd == null || due.has(t.user_id)) continue;
+    const p = prof.get(t.user_id);
+    if (!p) continue;
     const l = localNow(t.timezone || 'UTC', now);
-    if (!l || l.hour !== SEND_HOUR) continue;
-    const isDay = l.weekday === cd;
-    const isGrace = l.weekday === (cd + 1) % 7;
-    if (!isDay && !isGrace) continue;
-    // Start of the check-up day in their local time, as an instant.
-    const msIntoToday = (l.hour * 60 + l.minute) * 60_000 + now.getUTCSeconds() * 1000;
-    const since = new Date(now.getTime() - msIntoToday - (isGrace ? 86_400_000 : 0));
-    due.set(t.user_id, { grace: isGrace, since });
-  }
-  if (!due.size) return Response.json({ ok: true, sent: 0 });
-
-  // Drop anyone who already submitted this cycle.
-  const earliest = new Date(Math.min(...[...due.values()].map(d => d.since.getTime())));
-  const { data: subs } = await admin.from('checkups')
-    .select('student_id, submitted_at').in('student_id', [...due.keys()])
-    .gte('submitted_at', earliest.toISOString());
-  for (const s of subs ?? []) {
-    const d = due.get(s.student_id);
-    if (d && new Date(s.submitted_at) >= d.since) due.delete(s.student_id);
+    if (!l) continue;
+    const mins = l.hour * 60 + l.minute;
+    const f = force.force;
+    if ((f === 'checkup' || (!f && inSlot(mins, SLOTS.checkup))) && p.checkup_day != null && !checkupDue.has(t.user_id)) {
+      const isDay = l.weekday === p.checkup_day;
+      const isGrace = l.weekday === (p.checkup_day + 1) % 7;
+      if (isDay || isGrace || f === 'checkup') {
+        const msIntoToday = mins * 60_000 + now.getUTCSeconds() * 1000;
+        checkupDue.set(t.user_id, { grace: isGrace, since: new Date(now.getTime() - msIntoToday - (isGrace ? 86_400_000 : 0)) });
+      }
+    }
+    if (f === 'training' || (!f && inSlot(mins, SLOTS.training))) trainingDue.add(t.user_id);
+    if (f === 'quests' || (!f && inSlot(mins, SLOTS.quests))) questsDue.add(t.user_id);
   }
 
-  const messages: PushMessage[] = tokens
-    .filter((t: { user_id: string }) => due.has(t.user_id))
-    .map((t: { token: string; user_id: string }) => {
-      const grace = due.get(t.user_id)!.grace;
-      return {
-        to: t.token,
-        title: grace ? 'Check-up — last chance ⏳' : 'Today is check-up day 📋',
-        body: grace ? "You still haven't sent this week's check-up. Upload it today."
-                    : "Upload this week's check-up for your coach.",
-        data: { screen: 'checkup' },
-      };
-    });
+  const messages: PushMessage[] = [];
+  const push = (uid: string, title: string, body: string, screen: string) => {
+    for (const t of tokens) if (t.user_id === uid) messages.push({ to: t.token, title, body, data: { screen } });
+  };
 
-  const result = await sendExpoPush(admin, messages);
-  return Response.json({ ok: true, players: due.size, ...result });
+  // ── 09:00 check-up ────────────────────────────────────────────────────────
+  if (checkupDue.size) {
+    const earliest = new Date(Math.min(...[...checkupDue.values()].map(d => d.since.getTime())));
+    const { data: subs } = await admin.from('checkups')
+      .select('student_id, submitted_at').in('student_id', [...checkupDue.keys()])
+      .gte('submitted_at', earliest.toISOString());
+    for (const s of subs ?? []) {
+      const d = checkupDue.get(s.student_id);
+      if (d && new Date(s.submitted_at) >= d.since) checkupDue.delete(s.student_id);
+    }
+    for (const [uid, d] of checkupDue) {
+      push(uid,
+        d.grace ? 'Check-up — last chance ⏳' : 'Today is check-up day 📋',
+        d.grace ? "You still haven't sent this week's check-up. Upload it today." : "Upload this week's check-up for your coach.",
+        'checkup');
+    }
+  }
+
+  // Today's workouts per player, the way the app resolves them: the date's
+  // override rows win (a null workout_id row = day deliberately cleared),
+  // otherwise the weekly template for that weekday.
+  const workoutDate = now.toISOString().slice(0, 10);
+  const workoutDow = new Date(workoutDate + 'T00:00:00Z').getUTCDay();
+  async function todaysWorkouts(uids: string[]) {
+    const out = new Map<string, { title: string; category: string | null; completed: boolean }[]>();
+    if (!uids.length) return out;
+    const [{ data: ov }, { data: tpl }] = await Promise.all([
+      admin.from('workout_override_workouts').select('student_id, workout_id, completed')
+        .in('student_id', uids).eq('specific_date', workoutDate),
+      admin.from('weekly_workout_template').select('student_id, workout_id')
+        .in('student_id', uids).eq('day_of_week', workoutDow),
+    ]);
+    const ids = new Set<string>();
+    const rows = new Map<string, { workout_id: string; completed: boolean }[]>();
+    for (const uid of uids) {
+      const o = (ov ?? []).filter((r: { student_id: string }) => r.student_id === uid);
+      const list = o.length
+        ? o.filter((r: { workout_id: string | null }) => r.workout_id != null)
+           .map((r: { workout_id: string; completed: boolean }) => ({ workout_id: r.workout_id, completed: !!r.completed }))
+        : (tpl ?? []).filter((r: { student_id: string }) => r.student_id === uid)
+           .map((r: { workout_id: string }) => ({ workout_id: r.workout_id, completed: false }));
+      // a date carries a workout at most once; a completed twin wins
+      const byId = new Map<string, boolean>();
+      for (const r of list) byId.set(r.workout_id, (byId.get(r.workout_id) ?? false) || r.completed);
+      rows.set(uid, [...byId].map(([workout_id, completed]) => ({ workout_id, completed })));
+      byId.forEach((_, id) => ids.add(id));
+    }
+    const { data: ws } = ids.size
+      ? await admin.from('workouts').select('id, title, category').in('id', [...ids])
+      : { data: [] };
+    const wById = new Map((ws ?? []).map((w: { id: string; title: string; category: string | null }) => [w.id, w]));
+    for (const [uid, list] of rows) {
+      out.set(uid, list.filter(r => wById.has(r.workout_id)).map(r => ({
+        title: wById.get(r.workout_id)!.title, category: wById.get(r.workout_id)!.category, completed: r.completed,
+      })));
+    }
+    return out;
+  }
+
+  // ── 18:00 training ────────────────────────────────────────────────────────
+  if (trainingDue.size) {
+    const day = await todaysWorkouts([...trainingDue]);
+    for (const [uid, list] of day) {
+      const open = list.filter(w => !w.completed && w.category !== 'imaginary');
+      if (!open.length) continue;
+      push(uid, "Today's training is waiting 💪",
+        open.length === 1 ? `${open[0].title} — still not done. Let's go.` : `${open.length} workouts left today. Let's go.`,
+        'home');
+    }
+  }
+
+  // ── 19:30 daily quests (+ imaginary workouts, which live on that board) ──
+  if (questsDue.size) {
+    const uids = [...questsDue];
+    const questDay = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const [{ data: qs }, { data: done }, day] = await Promise.all([
+      admin.from('daily_quests').select('id, student_id').in('student_id', uids).eq('active', true),
+      admin.from('daily_quest_completions').select('daily_quest_id, student_id')
+        .in('student_id', uids).eq('completion_date', questDay),
+      todaysWorkouts(uids),
+    ]);
+    const doneSet = new Set((done ?? []).map((d: { daily_quest_id: string; student_id: string }) => `${d.student_id}|${d.daily_quest_id}`));
+    for (const uid of uids) {
+      const openQuests = (qs ?? []).filter((q: { id: string; student_id: string }) =>
+        q.student_id === uid && !doneSet.has(`${uid}|${q.id}`)).length;
+      const openImag = (day.get(uid) ?? []).filter(w => !w.completed && w.category === 'imaginary').length;
+      const n = openQuests + openImag;
+      if (!n) continue;
+      push(uid, 'Daily quests still open ⚡',
+        n === 1 ? '1 daily quest left today. Finish it before the day ends.' : `${n} daily quests left today. Finish them before the day ends.`,
+        'home');
+    }
+  }
+
+  const result = messages.length ? await sendExpoPush(admin, messages) : { sent: 0, dead: 0 };
+  return Response.json({ ok: true, checkup: checkupDue.size, training: trainingDue.size, quests: questsDue.size, ...result });
 });

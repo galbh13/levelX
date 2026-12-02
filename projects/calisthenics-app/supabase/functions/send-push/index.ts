@@ -20,6 +20,11 @@ const MESSAGES: Record<string, { title: string; body: string; screen: string }> 
     body: 'Your coach just started your plan. Tap to see week 1.',
     screen: 'plan',
   },
+  checkup_feedback: {
+    title: 'Your coach replied 💬',
+    body: 'Feedback on your check-up is in. Tap to see it.',
+    screen: 'checkup',
+  },
 };
 
 Deno.serve(async (req) => {

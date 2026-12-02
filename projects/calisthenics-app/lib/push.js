@@ -96,6 +96,7 @@ export function keepPushFresh(userId) {
 export function routeFromNotification(navRef, data) {
   if (!navRef?.isReady?.() || !data?.screen) return;
   if (data.screen === 'checkup') navRef.navigate('Tabs', { screen: 'Checkup' });
+  else if (data.screen === 'home') navRef.navigate('Tabs', { screen: 'Home' });
   else if (data.screen === 'plan') navRef.navigate('Tabs', { screen: 'Personal', params: { screen: 'FourWeekPlan' } });
 }
 

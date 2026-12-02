@@ -6,6 +6,7 @@ import {
 import { F } from '../constants/fonts';
 import { C } from '../constants/colors';
 import { supabase } from '../lib/supabase';
+import { sendPush } from '../lib/push';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
@@ -223,6 +224,9 @@ export default function AdminCheckupScreen({ navigation, route }) {
         .select()
         .single();
       if (error) throw error;
+      // Pop-up on the player's phone the moment the FIRST reply lands. Editing an
+      // already-sent reply doesn't ping them again.
+      if (!checkup.feedback_at) sendPush(player.id, 'checkup_feedback');
       setCheckup(data);
 
       // The reply and the next week's goals go out together — one button, because
