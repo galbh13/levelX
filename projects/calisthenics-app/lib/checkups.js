@@ -491,7 +491,10 @@ export const CHECKUP_PART = { QUESTION: 'question', EXERCISE: 'exercise' };
 
 // Split a flat item list into its two parts, each ordered by order_index.
 export function splitTemplateParts(items = []) {
-  const byOrder = (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0);
+  // GLOBAL questions (no class, no player) always come first, then the rest.
+  const byOrder = (a, b) =>
+    (isGlobalItem(a) ? 0 : 1) - (isGlobalItem(b) ? 0 : 1)
+    || (a.order_index ?? 0) - (b.order_index ?? 0);
   return {
     questions: items.filter(i => i.part === CHECKUP_PART.QUESTION).sort(byOrder),
     exercises: items.filter(i => i.part === CHECKUP_PART.EXERCISE).sort(byOrder),
@@ -522,8 +525,35 @@ export async function fetchPlayerTemplateItems(playerId) {
 
 // Resolve the template a player actually fills in: their overrides if any exist,
 // else their class standard. `source`: 'player' | 'class' | 'none'.
+// ── Check-up v2 (2026-12-02) ──
+// PART 1 questions are GLOBAL (class_id AND player_id null) — one set, every
+// player — plus any EXTRA questions on the player. PART 2 exercises are the
+// player's own rows only (a new player has none until the coach writes them).
+// v2 is on once global questions exist (migration 20261202_checkup_global_and_environment.sql);
+// until then the old class/override resolution below runs unchanged.
+export function isGlobalItem(it) {
+  return !!it && it.class_id == null && it.player_id == null;
+}
+
+export async function fetchGlobalQuestions() {
+  const { data } = await supabase
+    .from('checkup_template_items')
+    .select('*')
+    .is('class_id', null)
+    .is('player_id', null)
+    .eq('part', CHECKUP_PART.QUESTION)
+    .order('order_index', { ascending: true });
+  return data ?? [];
+}
+
+// source: 'global' (v2) | 'player' | 'class' | 'none' (legacy).
 export async function resolvePlayerTemplate(playerId, classId) {
-  const own = await fetchPlayerTemplateItems(playerId);
+  const [global, own] = await Promise.all([fetchGlobalQuestions(), fetchPlayerTemplateItems(playerId)]);
+  if (global.length) return { source: 'global', items: [...global, ...own] };
+  return resolveLegacyTemplate(own, classId);
+}
+
+async function resolveLegacyTemplate(own, classId) {
   if (own.length) return { source: 'player', items: own };
   const cls = await fetchClassTemplateItems(classId);
   return { source: cls.length ? 'class' : 'none', items: cls };

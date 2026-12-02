@@ -1,134 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView,
 } from 'react-native';
 import { F } from '../constants/fonts';
 import { C } from '../constants/colors';
-import { supabase } from '../lib/supabase';
-import { jobLabel } from '../lib/jobs';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
-import PillButton from '../components/PillButton';
 import CheckupTemplateEditor from '../components/CheckupTemplateEditor';
-import { applyQuestionsToAllClasses } from '../lib/checkups';
 
-// ─── Admin — class-standard check-up template builder ───────────────────────────
-// Reached from the CHECKUP button on the AdminDashboard top bar. The admin picks a
-// class (across every job) and authors that class's STANDARD check-up: Part 1
-// questions + Part 2 exercises. Every player in the class inherits it; per-player
-// tweaks happen on AdminCheckupScreen. Writes need the admin RLS in
-// `migrations/20260722_checkup_templates.sql`.
+// ─── Admin — GLOBAL check-up questions (v2, 2026-12-02) ─────────────────────────
+// Reached from CHECKUP EDITOR on the AdminDashboard. PART 1 questions are ONE
+// global set every player gets — written here once. PART 2 exercises are per
+// player (Manage Player → CHECK-UP), written in the onboarding session.
 export default function AdminCheckupTemplateScreen({ navigation }) {
-  const [classes, setClasses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [classId, setClassId] = useState(null);
-  const [applying, setApplying] = useState(false);
-  const [appliedMsg, setAppliedMsg] = useState('');
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await supabase
-          .from('classes')
-          .select('id, name, order_index, job')
-          .order('job', { ascending: true })
-          .order('order_index', { ascending: true });
-        const rows = data ?? [];
-        setClasses(rows);
-        setClassId(prev => prev ?? rows[0]?.id ?? null);
-      } catch (e) {
-        console.error('[AdminCheckupTemplateScreen] load classes:', e);
-      }
-      setLoading(false);
-    })();
-  }, []);
-
-  const selected = useMemo(() => classes.find(c => c.id === classId), [classes, classId]);
-
-  async function applyToAll() {
-    if (applying || !classId) return;
-    setApplying(true);
-    setAppliedMsg('');
-    try {
-      const n = await applyQuestionsToAllClasses(classId);
-      setAppliedMsg(`Questions applied to ${n} other class${n === 1 ? '' : 'es'}.`);
-    } catch (e) {
-      console.error('[AdminCheckupTemplateScreen] applyToAll:', e);
-      setAppliedMsg('Could not apply — try again.');
-    }
-    setApplying(false);
-  }
-
   return (
-    <ScreenFrame fill ready={!loading}>
+    <ScreenFrame fill>
       <View style={styles.card}>
         <ScreenHeader title="CHECK-UP TEMPLATES" onBack={() => navigation.goBack()} />
-
-        {loading ? (
-          <View style={styles.center}><ActivityIndicator size="large" color={C.iceGlow} /></View>
-        ) : (
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.body}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Text style={styles.intro}>
-              Build the standard check-up each class fills in. Every player in a class inherits
-              it — tweak a single player from their Manage · Check-up screen.
-            </Text>
-
-            {/* Class picker */}
-            <Text style={styles.pickerLabel}>CLASS</Text>
-            <View style={styles.pickerRow}>
-              {classes.map(c => {
-                const active = c.id === classId;
-                return (
-                  <TouchableOpacity
-                    key={c.id}
-                    onPress={() => { setClassId(c.id); setAppliedMsg(''); }}
-                    style={[styles.classPill, active && styles.classPillActive]}
-                  >
-                    <Text style={[styles.classJob, active && styles.classJobActive]}>{jobLabel(c.job)}</Text>
-                    <Text style={[styles.className, active && styles.classNameActive]}>{c.name}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {classes.length === 0 ? (
-              <Text style={styles.emptyLine}>No classes found.</Text>
-            ) : (
-              <View style={styles.editorWrap}>
-                <Text style={styles.editingFor}>
-                  EDITING · {jobLabel(selected?.job)} · {selected?.name}
-                </Text>
-                {/* key forces a fresh editor (reload + closed form) per class */}
-                <CheckupTemplateEditor key={classId} scope={{ classId }} />
-
-                {/* Questions are universal — make this class's Part-1 the default
-                    every class starts with (exercises stay per-class). */}
-                {classes.length > 1 && (
-                  <View style={styles.applyBlock}>
-                    <Text style={styles.applyHint}>
-                      Use these PART 1 questions as the default for every class (each class keeps
-                      its own exercises; per-player tweaks stay).
-                    </Text>
-                    <PillButton
-                      label={applying ? 'APPLYING…' : '★  SET QUESTIONS AS DEFAULT FOR ALL CLASSES'}
-                      onPress={applyToAll}
-                      loading={applying}
-                      tone="gold"
-                      size="sm"
-                      style={{ alignSelf: 'flex-start' }}
-                    />
-                    {!!appliedMsg && <Text style={styles.appliedMsg}>✓  {appliedMsg}</Text>}
-                  </View>
-                )}
-              </View>
-            )}
-          </ScrollView>
-        )}
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.body}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={styles.intro}>
+            Part 1 questions — every player gets these. Part 2 exercises are set per
+            player from their Manage · Check-up screen.
+          </Text>
+          <View style={styles.editorWrap}>
+            <Text style={styles.editingFor}>EDITING · ALL PLAYERS</Text>
+            <CheckupTemplateEditor scope={{ global: true }} />
+          </View>
+        </ScrollView>
       </View>
     </ScreenFrame>
   );

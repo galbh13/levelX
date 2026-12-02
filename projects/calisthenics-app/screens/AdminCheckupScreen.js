@@ -591,11 +591,15 @@ export default function AdminCheckupScreen({ navigation, route }) {
             <View style={styles.customizeHead}>
               <SectionTitle wide={wide}>THIS PLAYER'S CHECK-UP</SectionTitle>
               <View style={styles.headRight}>
+                {/* v2 ('global'): questions are global, exercises always the
+                    player's own — there is no standard/personal split to show. */}
+                {tplSource !== 'global' && (
                 <View style={[styles.scopeChip, wide && W.scopeChip, hasOverride ? styles.scopeChipCustom : styles.scopeChipStd]}>
                   <Text style={[styles.scopeChipText, wide && W.scopeChipText, hasOverride ? styles.scopeChipTextCustom : styles.scopeChipTextStd]}>
                     {hasOverride ? 'PERSONAL' : 'CLASS STANDARD'}
                   </Text>
                 </View>
+                )}
                 {/* EDIT only exists once the section is open — it acts on a list
                     that isn't on screen otherwise. */}
                 {tplOpen && (
@@ -634,7 +638,9 @@ export default function AdminCheckupScreen({ navigation, route }) {
                     recording. */}
                 {tplEditing && (
                   <Text style={[styles.customizeHint, wide && W.customizeHint]}>
-                    {hasOverride
+                    {tplSource === 'global'
+                      ? 'Questions tagged ALL PLAYERS come from Check-up Templates. Add extra questions for this player and their exercises here.'
+                      : hasOverride
                       ? 'Tailored to this player. Every change saves to them only — their class standard is untouched.'
                       : "What this player fills in, inherited from their class. Change anything here and it becomes theirs alone — the class standard stays as it is."}
                   </Text>

@@ -241,11 +241,14 @@ function RosterRow({ p, pw, onPress }) {
   );
 }
 
-export default function SkillOnboardingScreen({ navigation }) {
+export default function SkillOnboardingScreen({ navigation, route }) {
+  // Opened from a player's ONBOARDING checklist (Manage Player) → straight onto
+  // that player; BACK then returns to the hub, not the roster.
+  const directId = route?.params?.playerId ?? null;
   const [players, setPlayers] = useState([]);
   const [totals, setTotals] = useState({});
   const [rosterLoading, setRosterLoading] = useState(true);
-  const [playerId, setPlayerId] = useState(null);
+  const [playerId, setPlayerId] = useState(directId);
   const [branch, setBranch] = useState('pull');
   const [query, setQuery] = useState('');
   const [openQuest, setOpenQuest] = useState(null);
@@ -281,7 +284,7 @@ export default function SkillOnboardingScreen({ navigation }) {
 
   const open = (id) => { setPlayerId(id); setBranch('pull'); setOpenQuest(null); };
   const back = () => {
-    if (playerId) { setPlayerId(null); setOpenQuest(null); loadRoster(); }
+    if (playerId && !directId) { setPlayerId(null); setOpenQuest(null); loadRoster(); }
     else navigation.goBack();
   };
 

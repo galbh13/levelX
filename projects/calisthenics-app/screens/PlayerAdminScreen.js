@@ -13,6 +13,7 @@ import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import { ShimmerRing, BLUE } from '../components/Shimmer';
 import SystemConfirm from '../components/SystemConfirm';
+import { ONBOARDING_STEPS, fetchEnvironment, saveEnvironment } from '../lib/playerEnvironment';
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 // Admin-as-coach hub. Reached by tapping a player on the AdminDashboard roster.
@@ -48,6 +49,34 @@ export default function PlayerAdminScreen({ navigation, route }) {
   const [email, setEmail] = useState(player?.email ?? null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // ONBOARDING checklist ticks — stored on player_environment.onboarding.
+  const [steps, setSteps] = useState({});
+  useEffect(() => {
+    if (!player?.id) return;
+    let alive = true;
+    fetchEnvironment(player.id)
+      .then(row => { if (alive) setSteps(row?.onboarding ?? {}); })
+      .catch(e => console.error('[PlayerAdminScreen] onboarding:', e));
+    return () => { alive = false; };
+  }, [player?.id]);
+
+  async function toggleStep(key) {
+    if (!player?.id) return;
+    const prev = steps;
+    const next = { ...steps, [key]: !steps[key] };
+    setSteps(next);                       // optimistic
+    try { await saveEnvironment(player.id, { onboarding: next }); }
+    catch (e) { console.error('[PlayerAdminScreen] toggleStep:', e); setSteps(prev); }
+  }
+
+  // Where each onboarding step is done.
+  const stepGo = {
+    skills:      () => navigation.navigate('SkillOnboarding', { playerId: player?.id }),
+    environment: () => navigation.navigate('PlayerEnvironment', { player }),
+    checkup:     () => navigation.navigate('PlayerCheckup', { player }),
+    workout:     () => navigation.navigate('WorkoutsList', { studentId: player?.id }),
+  };
 
   // RESEND WELCOME EMAIL — 'idle' | 'sending' | 'sent' | error message.
   const [resend, setResend] = useState('idle');
@@ -133,6 +162,12 @@ export default function PlayerAdminScreen({ navigation, route }) {
       onPress: () => navigation.navigate('PlayerProfile', { studentId: player?.id }),
     },
     {
+      key: 'environment',
+      label: 'ENVIRONMENT',
+      // The coach's private onboarding notes — equipment, schedule, injuries…
+      onPress: () => navigation.navigate('PlayerEnvironment', { player }),
+    },
+    {
       key: 'checkup',
       label: 'CHECK-UP',
       onPress: () => navigation.navigate('PlayerCheckup', { player }),
@@ -169,6 +204,8 @@ export default function PlayerAdminScreen({ navigation, route }) {
           {/* JOB switch removed (Gal, 2026-12-01): the new skill system replaced
               jobs/class ladders, so there is nothing to switch. JobSwitch +
               switchJob are left dormant below. */}
+
+          <OnboardingChecklist steps={steps} onToggle={toggleStep} onGo={k => stepGo[k]?.()} />
 
           <View style={styles.actions}>
             {actions.map((a, i) => (
@@ -279,6 +316,42 @@ const PlayerHero = ({ name, email, avatarUrl }) => {
         {email ? <Text style={styles.heroEmail} numberOfLines={1}>{email}</Text> : null}
       </View>
     </Animated.View>
+  );
+};
+
+// ─── Onboarding checklist ──────────────────────────────────────────────────
+// The onboarding session in order: skills → environment → check-up exercises →
+// workout. Tap the circle to tick a step; tap the row to go do it. Collapses
+// to a single line once every step is done.
+const OnboardingChecklist = ({ steps, onToggle, onGo }) => {
+  const doneCount = ONBOARDING_STEPS.filter(s => steps[s.key]).length;
+  const allDone = doneCount === ONBOARDING_STEPS.length;
+  const [open, setOpen] = useState(false);
+  const show = !allDone || open;
+  return (
+    <View style={[styles.onb, allDone && styles.onbDone]}>
+      <Pressable style={styles.onbHead} onPress={() => allDone && setOpen(o => !o)}>
+        <Text style={styles.onbTitle}>ONBOARDING</Text>
+        <Text style={[styles.onbCount, allDone && styles.onbCountDone]}>
+          {allDone ? 'COMPLETE ✓' : `${doneCount} / ${ONBOARDING_STEPS.length}`}
+        </Text>
+      </Pressable>
+      {show && ONBOARDING_STEPS.map((s, i) => {
+        const done = !!steps[s.key];
+        return (
+          <View key={s.key} style={styles.onbRow}>
+            <Pressable onPress={() => onToggle(s.key)} hitSlop={10}
+              style={[styles.onbCheck, done && styles.onbCheckOn]}>
+              {done && <Text style={styles.onbTick}>✓</Text>}
+            </Pressable>
+            <Pressable style={styles.onbMain} onPress={() => onGo(s.key)}>
+              <Text style={[styles.onbLabel, done && styles.onbLabelDone]}>{i + 1}. {s.label}</Text>
+              <Text style={styles.onbChevron}>›</Text>
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
   );
 };
 
@@ -402,6 +475,29 @@ const styles = StyleSheet.create({
   },
 
   actions: { gap: 16, marginTop: 4 },
+
+  // ── Onboarding checklist ──
+  onb: {
+    borderWidth: 1.5, borderColor: ACCENT, borderRadius: 26,
+    backgroundColor: 'rgba(74,158,191,0.07)',
+    paddingHorizontal: 18, paddingVertical: 14, marginBottom: 22, gap: 4,
+  },
+  onbDone: { borderColor: C.lockedBorder, backgroundColor: 'transparent' },
+  onbHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
+  onbTitle: { fontFamily: F.heading, fontSize: 15, letterSpacing: 3, color: '#FFFFFF' },
+  onbCount: { fontFamily: F.heading, fontSize: 13, letterSpacing: 2, color: ACCENT },
+  onbCountDone: { color: '#3BE87A' },
+  onbRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 },
+  onbCheck: {
+    width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: ACCENT,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  onbCheckOn: { backgroundColor: ACCENT },
+  onbTick: { fontFamily: F.heading, fontSize: 15, color: '#04101C' },
+  onbMain: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  onbLabel: { fontFamily: F.heading, fontSize: 15, letterSpacing: 1.5, color: C.text },
+  onbLabelDone: { color: C.textMuted, textDecorationLine: 'line-through' },
+  onbChevron: { fontFamily: F.heading, fontSize: 24, color: ACCENT, paddingLeft: 10 },
 
   heroEmail: {
     fontFamily: F.bodyMed,

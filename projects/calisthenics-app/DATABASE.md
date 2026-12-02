@@ -761,6 +761,15 @@ The player's uploaded clips for a check-up (in the `checkup-videos` bucket).
 feedback), `AdminCheckupScreen` (admin review + feedback + per-player customize,
 opened from `PlayerAdminScreen`).
 
+> **2026-12-02 — CHECK-UP v2** (`migrations/20261202_checkup_global_and_environment.sql`):
+> rows with BOTH `class_id` and `player_id` NULL are the **GLOBAL Part-1 questions**
+> (CHECK `checkup_item_global_question`: global rows are questions only; scope CHECK
+> relaxed to "not both"). Part-2 exercises are player rows only. Read policy is now
+> `player_id is null or player_id = auth.uid()`. New table **`player_environment`**
+> (`player_id` PK → profiles cascade; `equipment`, `training`, `schedule`,
+> `injuries`, `notes` text; `onboarding` jsonb checklist; admin-only RLS).
+> `profiles.checkup_day` now defaults to 1 (Monday).
+
 ### `checkup_template_items`
 The **admin-authored check-up template** (2026-07-22). An ordered list of items in
 two parts the player fills in: **Part 1 QUESTIONS** (`part='question'` — a text

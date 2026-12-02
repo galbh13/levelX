@@ -9,7 +9,7 @@ import PillButton from './PillButton';
 import {
   CHECKUP_PART, splitTemplateParts, fetchClassTemplateItems, resolvePlayerTemplate,
   addTemplateItem, updateTemplateItem, deleteTemplateItem, materializePlayerTemplate,
-  normalizePrompt,
+  normalizePrompt, fetchGlobalQuestions, isGlobalItem,
 } from '../lib/checkups';
 
 const PROMPT_MAX = 200;
@@ -19,6 +19,10 @@ const DESC_MAX   = 600;
 // Reusable authoring surface for a template's items, used two ways:
 //   • class-standard  → scope={ classId }            (AdminCheckupTemplateScreen)
 //   • per-player      → scope={ playerId, classId }  (AdminCheckupScreen)
+//   • GLOBAL questions → scope={ global: true }      (AdminCheckupTemplateScreen, v2)
+// CHECK-UP v2 (2026-12-02): in player scope the GLOBAL questions show read-only
+// (tagged ALL PLAYERS — edited on Check-up Templates); the coach adds this
+// player's EXTRA questions and their EXERCISES, written straight onto the player.
 // Part 1 = plain QUESTIONS (text prompt). Part 2 = EXERCISES — a single free-text
 // description of what the admin wants to see, kept in `prompt`; the row's legacy
 // video_url/description columns are always written null.
@@ -60,7 +64,9 @@ export default function CheckupTemplateEditor({ scope, onCountChange, onSourceCh
   const load = useCallback(async () => {
     try {
       let rows, src;
-      if (scope?.playerId) {
+      if (scope?.global) {
+        rows = await fetchGlobalQuestions(); src = 'global';
+      } else if (scope?.playerId) {
         const res = await resolvePlayerTemplate(scope.playerId, scope.classId ?? null);
         rows = res.items; src = res.source;
       } else {
@@ -74,16 +80,18 @@ export default function CheckupTemplateEditor({ scope, onCountChange, onSourceCh
       console.error('[CheckupTemplateEditor] load:', e);
     }
     setLoading(false);
-  }, [scope?.classId, scope?.playerId, onCountChange, onSourceChange]);
+  }, [scope?.global, scope?.classId, scope?.playerId, onCountChange, onSourceChange]);
 
   useEffect(() => { setLoading(true); load(); }, [load]);
 
   const { questions, exercises } = splitTemplateParts(items);
 
   // Where a write goes. Exactly ONE of class_id / player_id may be set (DB CHECK).
-  const writeScope = scope?.playerId ? { playerId: scope.playerId } : { classId: scope?.classId };
+  const writeScope = scope?.global ? {}
+    : scope?.playerId ? { playerId: scope.playerId } : { classId: scope?.classId };
   // Editing an INHERITED list has to fork it onto the player first.
-  const inherited = !!scope?.playerId && source !== 'player';
+  // (v2 'global' never forks — the player's rows are written directly.)
+  const inherited = !!scope?.playerId && source !== 'player' && source !== 'global';
 
   // Fork the class standard onto this player and hand back their fresh copies.
   async function ensureOwnItems() {
@@ -125,7 +133,7 @@ export default function CheckupTemplateEditor({ scope, onCountChange, onSourceCh
       // THEIR copy. The class standard is left exactly as it was.
       const rows = inherited ? await ensureOwnItems() : items;
       const appendOrder = part => {
-        const samer = rows.filter(i => i.part === part);
+        const samer = rows.filter(i => i.part === part && isGlobalItem(i) === !!scope?.global);
         return samer.length ? Math.max(...samer.map(i => i.order_index ?? 0)) + 1 : 0;
       };
       if (form.editing) {
@@ -166,13 +174,17 @@ export default function CheckupTemplateEditor({ scope, onCountChange, onSourceCh
     return <View style={styles.center}><ActivityIndicator color={C.iceGlow} /></View>;
   }
 
+  // In player scope a GLOBAL question is shown but not editable here.
+  const lockedGlobal = it => !scope?.global && isGlobalItem(it);
+
   const itemRow = (it, i) => (
     <View key={it.id} style={[styles.itemCard, wide && W.itemCard]}>
       <Text style={[styles.itemNum, wide && W.itemNum]}>{i + 1}</Text>
       <View style={styles.itemMain}>
         <Text style={[styles.itemPrompt, wide && W.itemPrompt]}>{it.prompt}</Text>
+        {lockedGlobal(it) && <Text style={styles.globalTag}>ALL PLAYERS</Text>}
       </View>
-      {editable && (
+      {editable && !lockedGlobal(it) && (
         <RowActions busy={busyId === it.id} onEdit={() => openEdit(it)} onDelete={() => remove(it)} wide={wide} />
       )}
     </View>
@@ -196,7 +208,8 @@ export default function CheckupTemplateEditor({ scope, onCountChange, onSourceCh
         )}
       </View>
 
-      {/* Part 2 — Exercises */}
+      {/* Part 2 — Exercises (per player — not part of the global set) */}
+      {!scope?.global && (
       <View style={wide ? W.column : null}>
         {!wide && <View style={{ height: 26 }} />}
         <PartHead n={2} label="EXERCISES" hint="Describe what you want to see; the player records their own clip." wide={wide} />
@@ -206,6 +219,7 @@ export default function CheckupTemplateEditor({ scope, onCountChange, onSourceCh
           <PillButton label="＋  ADD EXERCISE" onPress={() => openAdd(CHECKUP_PART.EXERCISE)} size={wide ? 'md' : 'sm'} style={styles.addBtn} />
         )}
       </View>
+      )}
     </View>
 
       {/* Item form */}
@@ -314,6 +328,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1, minWidth: 16, paddingTop: 3,
   },
   itemPrompt: { fontFamily: F.bodyMed, fontSize: 16, color: C.text, lineHeight: 22, letterSpacing: 0.2 },
+  globalTag: { fontFamily: F.heading, fontSize: 10, color: C.textMuted, letterSpacing: 1.5, marginTop: 6 },
 
   rowActions: { alignItems: 'center', gap: 10 },
   actBtn: { paddingHorizontal: 6, paddingVertical: 4, minWidth: 34, alignItems: 'center' },

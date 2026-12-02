@@ -489,6 +489,33 @@ old Profile tab (its vanity fields `avatar_url`/`nickname`/`bio` were deleted).
 (NOTE: an even earlier, different checkup system was removed in the 2026-05-22
 self-coach refactor — don't confuse the three.)
 
+### CHECK-UP v2 — GLOBAL questions + PER-PLAYER exercises (2026-12-02)
+**Supersedes the class-standard model below** (kept for history + as the legacy
+fallback). Migration `20261202_checkup_global_and_environment.sql` — **must be run
+on the live Supabase.**
+- **PART 1 questions are GLOBAL**: rows with `class_id` AND `player_id` NULL — one
+  set, every player. Authored on `AdminCheckupTemplateScreen` (CHECKUP EDITOR; no
+  class picker any more, editor scope `{ global: true }`, Part 2 hidden). A player
+  may also have EXTRA questions of their own (player_id rows), listed after the
+  global ones (`splitTemplateParts` sorts global first via `isGlobalItem`).
+- **PART 2 exercises are PER PLAYER only.** A new player has none — the coach
+  writes them in the onboarding session (Manage Player → CHECK-UP). The migration
+  copied each existing player's class exercises onto them and deleted personal
+  question rows that were just copies of a standard question.
+- `resolvePlayerTemplate` → `{ source: 'global', items: [...global, ...own] }` once
+  any global question exists; otherwise the old legacy resolution runs (so the app
+  is safe before the migration). In 'global' the editor never forks — it writes
+  straight to the player, and global rows render read-only tagged ALL PLAYERS.
+- **New players' `checkup_day` defaults to MONDAY (1)** — column default.
+- **ENVIRONMENT** (`screens/PlayerEnvironmentScreen.js`, route `PlayerEnvironment`,
+  [lib/playerEnvironment.js](lib/playerEnvironment.js), table `player_environment`,
+  admin-only RLS): the coach's private onboarding notes — equipment, workout
+  types/goals, schedule, injuries, free notes. Tile on Manage Player.
+- **ONBOARDING checklist** at the top of Manage Player: SKILLS ONBOARDING →
+  ENVIRONMENT → CHECK-UP EXERCISES → WORKOUT. Circle = manual tick (stored in
+  `player_environment.onboarding` jsonb), row = go do it. SkillOnboarding takes a
+  `playerId` param to open straight on that player. Collapses to "COMPLETE ✓".
+
 ### Templates — class-standard, inherited, per-player override (2026-07-22)
 Templates are **class-standard**: the admin authors one per class (Class I /
 Handstand / Class II / Class III …) and **every player in that class inherits it**.

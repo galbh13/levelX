@@ -37,6 +37,7 @@ import NotAssignedScreen     from './screens/NotAssignedScreen';
 import AdminDashboard        from './screens/AdminDashboard';
 import PlayerAdminScreen     from './screens/PlayerAdminScreen';
 import AdminCheckupScreen    from './screens/AdminCheckupScreen';
+import PlayerEnvironmentScreen from './screens/PlayerEnvironmentScreen';
 import AdminCheckupTemplateScreen from './screens/AdminCheckupTemplateScreen';
 import WorkoutDetailScreen   from './screens/WorkoutDetailScreen';
 import WorkoutModeScreen     from './screens/WorkoutModeScreen';
@@ -530,6 +531,7 @@ function AdminNavigator() {
             what turns the four week cards into the coach's editor. */}
         <AdminStack.Screen name="FourWeekPlan"      component={FourWeekPlanScreen} />
         <AdminStack.Screen name="PlayerCheckup"     component={AdminCheckupScreen} />
+        <AdminStack.Screen name="PlayerEnvironment" component={PlayerEnvironmentScreen} />
         <AdminStack.Screen name="CheckupTemplates"  component={AdminCheckupTemplateScreen} />
         <AdminStack.Screen name="WorkoutsList"      component={WorkoutsScreen} />
         <AdminStack.Screen name="SkillsList"        component={SkillsScreen} />
