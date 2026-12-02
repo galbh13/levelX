@@ -97,6 +97,10 @@ function toDateStr(date) {
 
 const TODAY_STR = toDateStr(new Date());
 
+// EDIT DAY's ADD WORKOUT picker: these workout types go in ACCESSORIES,
+// everything else is POWER (the player never sees the real types there).
+const EDIT_ACCESSORY_CATS = new Set(['function', 'accessory', 'legs']);
+
 function getWeekDays(offset = 0) {
   const today  = new Date();
   const dow    = today.getDay();
@@ -440,9 +444,10 @@ export default function WorkoutsScreen({ navigation, route }) {
   // ── Edit-modal ADD WORKOUT picker ──────────────────────────────────────────
   // Candidates = workouts not already on the selected date, bucketed by TYPE so
   // the modal offers the same MAIN/SIDE/ACCESSORIES filter as My Workouts.
-  const editCatKey = (w) => w?.category && WORKOUT_CATEGORIES.some(c => c.k === w.category)
-    ? w.category
-    : '__none';
+  // Gal 2026-12-02: the player never sees workout TYPES here — just two lists,
+  // POWER and ACCESSORIES (function / accessory / legs). No accessories on offer
+  // → no tabs at all, one plain list.
+  const editCatKey = (w) => (EDIT_ACCESSORY_CATS.has(w?.category) ? 'acc' : 'power');
   const { editCandidates, editCats, editCounts } = useMemo(() => {
     const editCandidates = allWorkouts.filter(w => !selectedDayWorkouts.some(dw => dw.id === w.id));
     const editCounts = {};
@@ -450,13 +455,11 @@ export default function WorkoutsScreen({ navigation, route }) {
       const k = editCatKey(w);
       editCounts[k] = (editCounts[k] ?? 0) + 1;
     }
-    const editCats = [...WORKOUT_CATEGORIES.map(c => c.k), '__none'].filter(k => editCounts[k]);
+    const editCats = ['power', 'acc'].filter(k => editCounts[k]);
     return { editCandidates, editCats, editCounts };
   }, [allWorkouts, selectedDayWorkouts]);
-  // The picker has NO "ALL" — it always shows exactly one TYPE (default MAIN QUEST).
-  // Fall back to the first available type when the current filter has nothing on
-  // offer (e.g. no main-quest candidates on this day), so the list is never blank.
-  const editDefaultFilter = editCats.includes('main') ? 'main' : (editCats[0] ?? 'main');
+  // Always one list on screen (default POWER); fall back to whichever has rows.
+  const editDefaultFilter = editCats.includes('power') ? 'power' : (editCats[0] ?? 'power');
   const editActiveFilter = editCats.includes(editFilter) ? editFilter : editDefaultFilter;
   const editVisibleWorkouts = editCandidates.filter(w => editCatKey(w) === editActiveFilter);
   // Tallest category on offer - the picker reserves room for THAT many rows.
@@ -973,10 +976,9 @@ export default function WorkoutsScreen({ navigation, route }) {
                 only shown when more than one type is on offer. */}
             {editCats.length > 1 && (
               <View style={styles.editFilterRow}>
-                {editCats.map(k => {
-                    const m = categoryMeta(k);
-                    return { k, l: m.l, color: m.color, n: editCounts[k] };
-                }).map(c => {
+                {editCats.map(k => (
+                  { k, l: k === 'acc' ? 'ACCESSORIES' : 'POWER', color: SL.accent, n: editCounts[k] }
+                )).map(c => {
                   const active = editActiveFilter === c.k;
                   return (
                     <TouchableOpacity
@@ -1009,14 +1011,14 @@ export default function WorkoutsScreen({ navigation, route }) {
               showsVerticalScrollIndicator={false}
             >
               {editVisibleWorkouts.map(w => {
-                const meta = categoryMeta(editCatKey(w));
                 return (
                   <TouchableOpacity
                     key={w.id}
                     style={[styles.workoutOption, editPending?.id === w.id && styles.workoutOptionSelected]}
                     onPress={() => setEditPending(w)}
                   >
-                    <View style={[styles.workoutOptionDot, { backgroundColor: meta.color }]} />
+                    {/* one neutral dot — no type colours, so no hint of categories */}
+                    <View style={[styles.workoutOptionDot, { backgroundColor: SL.accent }]} />
                     <Text
                       style={[styles.workoutOptionText, editPending?.id === w.id && { color: SL.accent }]}
                       numberOfLines={2}
@@ -1032,7 +1034,7 @@ export default function WorkoutsScreen({ navigation, route }) {
               {allWorkouts.length === 0 ? (
                 <Text style={styles.noWorkoutsText}>No workouts yet. Create one from Manage My Training.</Text>
               ) : editVisibleWorkouts.length === 0 ? (
-                <Text style={styles.noWorkoutsText}>Nothing of this type left to add.</Text>
+                <Text style={styles.noWorkoutsText}>Nothing left to add here.</Text>
               ) : null}
             </ScrollView>
 
