@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { useCoach } from '../context/CoachContext';
 import { computeLvl } from '../lib/computeLvl';
 import { materializeDay, markDayCleared, isDayMarker, isDateOverridden, dedupeOverrideRows } from '../lib/schedule';
+import { planWeek, weekVolume, isAccessory } from '../lib/weeklyPlan';
 import { categoryMeta, categoryLabel, WORKOUT_CATEGORIES, sortByBoardOrder } from '../lib/workouts';
 import { F, rr } from '../constants/fonts';
 import { newSkillsLive } from '../lib/skillSystem';
@@ -218,6 +219,13 @@ export default function WorkoutsScreen({ navigation, route }) {
   const [editVisible,    setEditVisible]    = useState(false);
   const [editPending,    setEditPending]    = useState(undefined);
   const [editFilter,     setEditFilter]     = useState('main'); // category key (MAIN QUEST default; no "ALL")
+
+  // WEEKLY PLAN modal: pick a week, tap the days you can't train, apply.
+  const [planVisible, setPlanVisible] = useState(false);
+  const [planWhich,   setPlanWhich]   = useState(null);        // 'cur' | 'next' | null
+  const [planBlocked, setPlanBlocked] = useState(() => new Set());
+  const [planSaving,  setPlanSaving]  = useState(false);
+  const [planError,   setPlanError]   = useState('');
 
   // Optimistic per-date edits: dateStr → ordered workout-id list to show RIGHT NOW,
   // before the slow materialize + DB write + refetch chain finishes. Keeps the
@@ -469,6 +477,91 @@ export default function WorkoutsScreen({ navigation, route }) {
   function pickEditFilter(k) {
     setEditFilter(k);
     if (editPending && editCatKey(editPending) !== k) setEditPending(undefined);
+  }
+
+  // ── WEEKLY PLAN ────────────────────────────────────────────────────────────
+  // Days on offer: the rest of THIS week (today → Sat) or all of NEXT week.
+  // Today counts as a training day unless its training is already done; what's
+  // done this week comes off the volume. Rules live in lib/weeklyPlan.js.
+  const plan = useMemo(() => {
+    if (!planWhich) return null;
+    const today = toDateStr(new Date());
+    const week = getWeekDays(planWhich === 'next' ? 1 : 0);
+    const days = planWhich === 'next' ? week : week.filter(d => d.dateStr >= today);
+    const weekDates = new Set(week.map(d => d.dateStr));
+    const doneRows = planWhich === 'cur'
+      ? overrideWorkouts.filter(o => weekDates.has(o.specific_date) && o.completed && o.workout_id)
+      : [];
+    const volume = weekVolume(templateRows, workoutsById, doneRows.map(o => o.workout_id));
+    // Today's finished workouts use up today's room (1 power + 1 accessory).
+    const used = {};
+    for (const o of doneRows.filter(o => o.specific_date === today)) {
+      const w = workoutsById[o.workout_id];
+      if (!w || isImaginary(w)) continue;
+      const u = (used[today] ??= { p: 0, a: 0, ids: [] });
+      if (isAccessory(w)) u.a += 1; else u.p += 1;
+      u.ids.push(w.id);
+    }
+    const open = days.filter(d => !planBlocked.has(d.dateStr));
+    const result = planWeek(open, volume, used);
+    return { days, volume, used, ...result };
+  }, [planWhich, planBlocked, overrideWorkouts, templateRows, workoutsById]);
+
+  function openPlan() {
+    setPlanWhich(null); setPlanBlocked(new Set()); setPlanError(''); setPlanVisible(true);
+  }
+  function togglePlanDay(dateStr) {
+    setPlanBlocked(prev => {
+      const n = new Set(prev);
+      if (n.has(dateStr)) n.delete(dateStr); else n.add(dateStr);
+      return n;
+    });
+  }
+
+  // Write the plan: for every day in range, finished workouts stay, imaginary
+  // ones stay, everything else is replaced by the planned workouts. A day left
+  // empty gets the "cleared" marker so it doesn't fall back to the skeleton.
+  async function applyPlan() {
+    if (!plan || planSaving) return;
+    setPlanSaving(true); setPlanError('');
+    try {
+      const tid = await resolveTargetId();
+      if (!tid) throw new Error('Not signed in.');
+      for (const day of plan.days) {
+        const { data: onDate, error: readErr } = await supabase
+          .from('workout_override_workouts')
+          .select('id, workout_id, completed')
+          .eq('student_id', tid)
+          .eq('specific_date', day.dateStr);
+        if (readErr) throw readErr;
+        const keptIds = new Set((onDate ?? []).filter(r => r.completed && r.workout_id).map(r => r.workout_id));
+        const imaginary = resolveDayWorkouts(day).filter(isImaginary).map(w => w.id);
+        const planned = (plan.byDay[day.dateStr] ?? []).map(w => w.id);
+        const want = [...new Set([...imaginary, ...planned])].filter(id => !keptIds.has(id));
+
+        const drop = (onDate ?? []).filter(r => !(r.completed && r.workout_id)).map(r => r.id);
+        if (drop.length) {
+          const { error } = await supabase.from('workout_override_workouts').delete().in('id', drop);
+          if (error) throw error;
+        }
+        if (want.length) {
+          const { error } = await supabase.from('workout_override_workouts').insert(want.map(id => ({
+            student_id: tid, coach_id: tid, specific_date: day.dateStr, workout_id: id, completed: false,
+          })));
+          if (error) throw error;
+        } else if (!keptIds.size) {
+          await markDayCleared({ studentId: tid, coachId: tid, dateStr: day.dateStr });
+        }
+      }
+      setOptimisticDays({});
+      await fetchData();
+      setWeekOffset(planWhich === 'next' ? 1 : 0);
+      setPlanVisible(false);
+    } catch (e) {
+      console.error('[WorkoutsScreen] applyPlan:', e);
+      setPlanError(e?.message || 'Could not save the plan. Try again.');
+    }
+    setPlanSaving(false);
   }
 
   // ── Per-date materialization ───────────────────────────────────────────────
@@ -831,20 +924,31 @@ export default function WorkoutsScreen({ navigation, route }) {
        </View>
       </View>
 
+      {/* ── EDIT DAY + WEEKLY PLAN — side by side in the gap under the week ── */}
+      <View style={[styles.dayActions, compact && styles.dayActionsCompact]}>
+        <View ref={tourEditDayRef} collapsable={false} style={styles.dayActionCell}>
+          <PillButton
+            label="✎ EDIT DAY"
+            size={G_EDIT ? 'md' : 'sm'}
+            onPress={() => { setEditPending(undefined); setEditFilter(editDefaultFilter); setEditVisible(true); }}
+          />
+        </View>
+        <View style={styles.dayActionCell}>
+          <PillButton
+            label="▦ WEEKLY PLAN"
+            size={G_EDIT ? 'md' : 'sm'}
+            onPress={openPlan}
+          />
+        </View>
+      </View>
+
       {/* ── Day detail panel ── */}
-      <Animated.View style={[styles.dayCard, compact && styles.dayCardCompact, {
+      <Animated.View style={[styles.dayCard, compact && styles.dayCardCompact, styles.dayCardUnderActions, {
         opacity: boot.panel,
         transform: [{ translateY: boot.panel.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
       }]}>
         <View style={styles.dayCardHead}>
           <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.dayCardDate, compact && styles.dayCardDateCompact]}>{fmtDisplayDate(selectedDay?.dateStr)}</Text>
-          <View ref={tourEditDayRef} collapsable={false} style={styles.dayCardEditBtn}>
-            <PillButton
-              label="✎ EDIT DAY"
-              size={G_EDIT ? 'md' : 'sm'}
-              onPress={() => { setEditPending(undefined); setEditFilter(editDefaultFilter); setEditVisible(true); }}
-            />
-          </View>
         </View>
 
         <ScrollView
@@ -1067,6 +1171,109 @@ export default function WorkoutsScreen({ navigation, route }) {
                   textStyle={styles.editorBtnText}
                 />
               )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── WEEKLY PLAN modal — same shapes, colours and fonts as EDIT DAY ── */}
+      <Modal
+        visible={planVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPlanVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.editorBox}>
+            <Text style={styles.editorTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              WEEKLY PLAN
+            </Text>
+
+            <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>WHICH WEEK?</Text>
+            <View style={styles.editFilterRow}>
+              {[['cur', 'CURRENT WEEK'], ['next', 'NEXT WEEK']].map(([k, l]) => {
+                const active = planWhich === k;
+                return (
+                  <TouchableOpacity
+                    key={k}
+                    style={[styles.editFilterChip, styles.planWeekChip,
+                      active && { borderColor: SL.accent, backgroundColor: SL.accent + '22', shadowColor: SL.accent }]}
+                    onPress={() => { setPlanWhich(k); setPlanBlocked(new Set()); setPlanError(''); }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.editFilterText, styles.planWeekText, active && { color: SL.accent }]} numberOfLines={1}>{l}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {plan && (
+              <>
+                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>TAP THE DAYS YOU CAN'T TRAIN</Text>
+                <View style={styles.planDays}>
+                  {plan.days.map(d => {
+                    const off = planBlocked.has(d.dateStr);
+                    return (
+                      <TouchableOpacity
+                        key={d.dateStr}
+                        style={[styles.planDay, off && styles.planDayOff]}
+                        onPress={() => togglePlanDay(d.dateStr)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.planDayLabel, off && styles.planDayTextOff]}>{d.label}</Text>
+                        <Text style={[styles.planDayNum, off && styles.planDayTextOff]}>{d.date.getDate()}</Text>
+                        {off && <Text style={styles.planDayX}>✕</Text>}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>YOUR WEEK</Text>
+                <ScrollView style={styles.planList} showsVerticalScrollIndicator={false}>
+                  {plan.volume.length === 0 && !Object.keys(plan.used).length ? (
+                    <Text style={styles.noWorkoutsText}>No workouts on the weekly plan yet.</Text>
+                  ) : plan.days.map(d => {
+                    const ws = plan.byDay[d.dateStr] ?? [];
+                    const off = planBlocked.has(d.dateStr);
+                    const doneToday = plan.used[d.dateStr];
+                    return (
+                      <View key={d.dateStr} style={styles.planRow}>
+                        <Text style={styles.planRowDay}>{d.label}</Text>
+                        <View style={styles.planRowBody}>
+                          {doneToday && <Text style={styles.planRowDone}>✓ {doneToday.ids.length} done today</Text>}
+                          {ws.length ? ws.map(w => (
+                            <Text key={w.id} style={styles.planRowWorkout} numberOfLines={1}>{w.title?.toUpperCase()}</Text>
+                          )) : !doneToday && (
+                            <Text style={styles.planRowRest}>{off ? "CAN'T TRAIN" : 'REST'}</Text>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+                  {plan.leftover.length > 0 && (
+                    <Text style={styles.planLeftover}>
+                      Not enough days for {plan.leftover.length} workout{plan.leftover.length === 1 ? '' : 's'}: {plan.leftover.map(w => w.title).join(', ')}
+                    </Text>
+                  )}
+                </ScrollView>
+              </>
+            )}
+
+            {!!planError && <Text style={styles.planLeftover}>{planError}</Text>}
+
+            <View style={styles.editorButtons}>
+              <PillButton
+                label="CLOSE" tone="muted" size="sm"
+                onPress={() => setPlanVisible(false)}
+                style={styles.editorBtn} textStyle={styles.editorBtnText}
+              />
+              <PillButton
+                label="SET MY WEEK" variant="solid" size="sm"
+                onPress={applyPlan}
+                disabled={!plan || planSaving}
+                loading={planSaving}
+                style={styles.editorBtn} textStyle={styles.editorBtnText}
+              />
             </View>
           </View>
         </View>
@@ -1430,6 +1637,34 @@ const styles = StyleSheet.create({
   dayCardEditBtn: {
     flexShrink: 0,
   },
+  // EDIT DAY + WEEKLY PLAN row — fills the gap under the week strip, so the
+  // day panel moves up by the same amount (dayCardUnderActions).
+  dayActions: { flexDirection: 'row', gap: 10, marginHorizontal: 28, marginTop: 20, flexShrink: 0 },
+  dayActionsCompact: { marginHorizontal: 18, marginTop: 26 },
+  dayActionCell: { flex: 1 },
+  dayCardUnderActions: { marginTop: 16 },
+
+  // ── WEEKLY PLAN modal (borrows the EDIT DAY shapes) ──
+  planWeekChip: { flex: 1, justifyContent: 'center', paddingVertical: s(12) },
+  planWeekText: { fontSize: s(13), letterSpacing: s(1.5) },
+  planDays: { flexDirection: 'row', flexWrap: 'wrap', gap: s(6), marginBottom: s(14) },
+  planDay: {
+    minWidth: s(62), flexGrow: 1, alignItems: 'center', paddingVertical: s(9), borderRadius: G_EDIT ? 999 : s(12),
+    borderWidth: 1.5, borderColor: SL.accent, backgroundColor: 'rgba(74,158,191,0.10)',
+  },
+  planDayOff: { borderColor: SL.border, backgroundColor: 'transparent', opacity: 0.6 },
+  planDayLabel: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(11), letterSpacing: s(1.5), color: SL.accent },
+  planDayNum: { fontFamily: G_EDIT ? F.roundHeavy : F.heading, fontSize: s(18), color: SL.text },
+  planDayTextOff: { color: SL.muted, textDecorationLine: 'line-through' },
+  planDayX: { position: 'absolute', top: s(3), right: s(8), fontSize: s(10), color: '#FF8A9B' },
+  planList: { maxHeight: s(300), marginBottom: s(14) },
+  planRow: { flexDirection: 'row', gap: s(12), paddingVertical: s(8), borderBottomWidth: 1, borderBottomColor: SL.border },
+  planRowDay: { width: s(42), fontFamily: G_EDIT ? F.roundHeavy : F.heading, fontSize: s(13), letterSpacing: s(1), color: SL.accent, paddingTop: s(2) },
+  planRowBody: { flex: 1, gap: s(4) },
+  planRowWorkout: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(15), color: SL.text },
+  planRowRest: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(13), letterSpacing: s(1.5), color: SL.muted },
+  planRowDone: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(13), color: '#7DD88A' },
+  planLeftover: { fontFamily: F.bodyMed, fontSize: s(13), color: '#FF8A9B', marginTop: s(8), marginBottom: s(8) },
   // ── Per-date edit modal ───────────────────────────────────────────────────
   modalOverlay: {
     flex: 1,
