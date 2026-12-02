@@ -1191,19 +1191,18 @@ export default function WorkoutsScreen({ navigation, route }) {
               WEEKLY PLAN
             </Text>
 
-            <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>WHICH WEEK?</Text>
-            <View style={styles.editFilterRow}>
+            <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel, styles.planLabel]}>WHICH WEEK?</Text>
+            <View style={styles.planWeekRow}>
               {[['cur', 'CURRENT WEEK'], ['next', 'NEXT WEEK']].map(([k, l]) => {
                 const active = planWhich === k;
                 return (
                   <TouchableOpacity
                     key={k}
-                    style={[styles.editFilterChip, styles.planWeekChip,
-                      active && { borderColor: SL.accent, backgroundColor: SL.accent + '22', shadowColor: SL.accent }]}
+                    style={[styles.planWeekChip, active && styles.planWeekChipOn]}
                     onPress={() => { setPlanWhich(k); setPlanBlocked(new Set()); setPlanError(''); }}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.editFilterText, styles.planWeekText, active && { color: SL.accent }]} numberOfLines={1}>{l}</Text>
+                    <Text style={[styles.planWeekText, active && styles.planWeekTextOn]} numberOfLines={1}>{l}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -1211,7 +1210,7 @@ export default function WorkoutsScreen({ navigation, route }) {
 
             {plan && (
               <>
-                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>TAP THE DAYS YOU CAN'T TRAIN</Text>
+                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel, styles.planLabel]}>TAP THE DAYS YOU CAN'T TRAIN</Text>
                 <View style={styles.planDays}>
                   {plan.days.map(d => {
                     const off = planBlocked.has(d.dateStr);
@@ -1222,15 +1221,15 @@ export default function WorkoutsScreen({ navigation, route }) {
                         onPress={() => togglePlanDay(d.dateStr)}
                         activeOpacity={0.8}
                       >
-                        <Text style={[styles.planDayLabel, off && styles.planDayTextOff]}>{d.label}</Text>
-                        <Text style={[styles.planDayNum, off && styles.planDayTextOff]}>{d.date.getDate()}</Text>
+                        <Text style={[styles.planDayLabel, off && styles.planDayTextOff]} numberOfLines={1}>{d.label}</Text>
+                        <Text style={[styles.planDayNum, off && styles.planDayTextOff]} numberOfLines={1}>{d.date.getDate()}</Text>
                         {off && <Text style={styles.planDayX}>✕</Text>}
                       </TouchableOpacity>
                     );
                   })}
                 </View>
 
-                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel]}>YOUR WEEK</Text>
+                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel, styles.planLabel]}>YOUR WEEK</Text>
                 <ScrollView style={styles.planList} showsVerticalScrollIndicator={false}>
                   {plan.volume.length === 0 && !Object.keys(plan.used).length ? (
                     <Text style={styles.noWorkoutsText}>No workouts on the weekly plan yet.</Text>
@@ -1642,18 +1641,26 @@ const styles = StyleSheet.create({
   dayCardUnderActions: { marginTop: 16 },
 
   // ── WEEKLY PLAN modal (borrows the EDIT DAY shapes) ──
-  planWeekChip: { flex: 1, justifyContent: 'center', paddingVertical: s(12) },
-  planWeekText: { fontSize: s(13), letterSpacing: s(1.5) },
-  planDays: { flexDirection: 'row', flexWrap: 'wrap', gap: s(6), marginBottom: s(14) },
+  planLabel: { alignSelf: 'center', textAlign: 'center' },
+  planWeekRow: { flexDirection: 'row', gap: s(8), marginBottom: s(14) },
+  planWeekChip: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: s(12), paddingHorizontal: s(6),
+    borderRadius: 999, borderWidth: 1.5, borderColor: SL.border, backgroundColor: SL.panel,
+  },
+  planWeekChipOn: { borderColor: SL.accent, backgroundColor: 'rgba(74,158,191,0.16)' },
+  planWeekText: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(13), letterSpacing: s(1.2), color: SL.muted },
+  planWeekTextOn: { color: SL.accent },
+  // All 7 days on ONE row — each cell shrinks to fit (short day + number only).
+  planDays: { flexDirection: 'row', gap: s(4), marginBottom: s(14) },
   planDay: {
-    minWidth: s(62), flexGrow: 1, alignItems: 'center', paddingVertical: s(9), borderRadius: G_EDIT ? 999 : s(12),
+    flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: s(8), borderRadius: s(16),
     borderWidth: 1.5, borderColor: SL.accent, backgroundColor: 'rgba(74,158,191,0.10)',
   },
   planDayOff: { borderColor: SL.border, backgroundColor: 'transparent', opacity: 0.6 },
-  planDayLabel: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(11), letterSpacing: s(1.5), color: SL.accent },
-  planDayNum: { fontFamily: G_EDIT ? F.roundHeavy : F.heading, fontSize: s(18), color: SL.text },
+  planDayLabel: { fontFamily: G_EDIT ? F.round : F.bodyMed, fontSize: s(10), letterSpacing: s(0.5), color: SL.accent },
+  planDayNum: { fontFamily: G_EDIT ? F.roundHeavy : F.heading, fontSize: s(16), color: SL.text },
   planDayTextOff: { color: SL.muted, textDecorationLine: 'line-through' },
-  planDayX: { position: 'absolute', top: s(3), right: s(8), fontSize: s(10), color: '#FF8A9B' },
+  planDayX: { position: 'absolute', top: s(2), right: s(4), fontSize: s(9), color: '#FF8A9B' },
   planList: { maxHeight: s(300), marginBottom: s(14) },
   planRow: { flexDirection: 'row', gap: s(12), paddingVertical: s(8), borderBottomWidth: 1, borderBottomColor: SL.border },
   planRowDay: { width: s(42), fontFamily: G_EDIT ? F.roundHeavy : F.heading, fontSize: s(13), letterSpacing: s(1), color: SL.accent, paddingTop: s(2) },
