@@ -1229,29 +1229,6 @@ export default function WorkoutsScreen({ navigation, route }) {
                   })}
                 </View>
 
-                <Text style={[styles.editorSectionLabel, G_EDIT && styles.gLabel, styles.planLabel]}>YOUR WEEK</Text>
-                <ScrollView style={styles.planList} showsVerticalScrollIndicator={false}>
-                  {plan.volume.length === 0 && !Object.keys(plan.used).length ? (
-                    <Text style={styles.noWorkoutsText}>No workouts on the weekly plan yet.</Text>
-                  ) : plan.days.map(d => {
-                    const ws = plan.byDay[d.dateStr] ?? [];
-                    const off = planBlocked.has(d.dateStr);
-                    const doneToday = plan.used[d.dateStr];
-                    return (
-                      <View key={d.dateStr} style={styles.planRow}>
-                        <Text style={styles.planRowDay}>{d.label}</Text>
-                        <View style={styles.planRowBody}>
-                          {doneToday && <Text style={styles.planRowDone}>✓ {doneToday.ids.length} done today</Text>}
-                          {ws.length ? ws.map(w => (
-                            <Text key={w.id} style={styles.planRowWorkout} numberOfLines={1}>{w.title?.toUpperCase()}</Text>
-                          )) : !doneToday && (
-                            <Text style={styles.planRowRest}>{off ? "CAN'T TRAIN" : 'REST'}</Text>
-                          )}
-                        </View>
-                      </View>
-                    );
-                  })}
-                </ScrollView>
               </>
             )}
 
