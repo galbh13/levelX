@@ -70,7 +70,8 @@ const SL = {
   red:    '#E11D48',
 };
 
-const TODAY = new Date().toISOString().split('T')[0];
+// The player's LOCAL date (their phone's clock); refreshed on every load below.
+let TODAY = israelToday();
 
 // Render the class rank as a Roman numeral (e.g. "2" → "II"). If the token is
 // already non-numeric (already roman, or a worded rank), it's returned as-is.
@@ -426,7 +427,10 @@ export default function HomeScreen({ navigation }) {
       if (!profileData) return;
       setProfile(profileData);
 
-      const israelDay = israelToday();
+      // Re-read "today" from the phone's clock on every load, so it follows the
+      // player across midnight and across timezones.
+      TODAY = israelToday();
+      const israelDay = TODAY;
       const todayDow  = new Date(TODAY + 'T00:00:00').getDay();
       const [classRes, overridesRes, templateRes, lvlVal, dqRes, dqDoneRes, maxLvlVal, questsRes, complRes, classCountRes] = await Promise.all([
         profileData.class_id

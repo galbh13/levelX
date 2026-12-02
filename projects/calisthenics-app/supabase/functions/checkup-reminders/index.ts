@@ -8,8 +8,7 @@
 //   19:30  daily quests — only if a daily quest / imaginary workout is still open
 // Check-up FEEDBACK is not here: it's sent the moment the coach replies
 // (send-push, kind 'checkup_feedback').
-// "Today" mirrors what the app itself shows: workouts are keyed by the UTC
-// date, daily-quest completions by the Israel date (see HomeScreen).
+// "Today" = the player's LOCAL date (their phone's timezone), same as the app.
 // Protected by the CRON_SECRET header — nobody else can trigger it.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -59,11 +58,16 @@ Deno.serve(async (req) => {
   const checkupDue = new Map<string, Due>();
   const trainingDue = new Set<string>();
   const questsDue = new Set<string>();
+  const dateOf = new Map<string, string>(); // player → their LOCAL YYYY-MM-DD
   for (const t of tokens) {
     const p = prof.get(t.user_id);
     if (!p) continue;
     const l = localNow(t.timezone || 'UTC', now);
     if (!l) continue;
+    if (!dateOf.has(t.user_id)) {
+      try { dateOf.set(t.user_id, now.toLocaleDateString('en-CA', { timeZone: t.timezone || 'UTC' })); }
+      catch { dateOf.set(t.user_id, now.toISOString().slice(0, 10)); }
+    }
     const mins = l.hour * 60 + l.minute;
     const f = force.force;
     if ((f === 'checkup' || (!f && inSlot(mins, SLOTS.checkup))) && p.checkup_day != null && !checkupDue.has(t.user_id)) {
@@ -103,26 +107,28 @@ Deno.serve(async (req) => {
 
   // Today's workouts per player, the way the app resolves them: the date's
   // override rows win (a null workout_id row = day deliberately cleared),
-  // otherwise the weekly template for that weekday.
-  const workoutDate = now.toISOString().slice(0, 10);
-  const workoutDow = new Date(workoutDate + 'T00:00:00Z').getUTCDay();
+  // otherwise the weekly template for that weekday. "Today" = the player's
+  // LOCAL date, same as the app.
   async function todaysWorkouts(uids: string[]) {
     const out = new Map<string, { title: string; category: string | null; completed: boolean }[]>();
     if (!uids.length) return out;
+    const dates = [...new Set(uids.map(u => dateOf.get(u)!))];
     const [{ data: ov }, { data: tpl }] = await Promise.all([
-      admin.from('workout_override_workouts').select('student_id, workout_id, completed')
-        .in('student_id', uids).eq('specific_date', workoutDate),
-      admin.from('weekly_workout_template').select('student_id, workout_id')
-        .in('student_id', uids).eq('day_of_week', workoutDow),
+      admin.from('workout_override_workouts').select('student_id, specific_date, workout_id, completed')
+        .in('student_id', uids).in('specific_date', dates),
+      admin.from('weekly_workout_template').select('student_id, day_of_week, workout_id')
+        .in('student_id', uids),
     ]);
     const ids = new Set<string>();
     const rows = new Map<string, { workout_id: string; completed: boolean }[]>();
     for (const uid of uids) {
-      const o = (ov ?? []).filter((r: { student_id: string }) => r.student_id === uid);
+      const date = dateOf.get(uid)!;
+      const dow = new Date(date + 'T00:00:00Z').getUTCDay();
+      const o = (ov ?? []).filter((r: { student_id: string; specific_date: string }) => r.student_id === uid && r.specific_date === date);
       const list = o.length
         ? o.filter((r: { workout_id: string | null }) => r.workout_id != null)
            .map((r: { workout_id: string; completed: boolean }) => ({ workout_id: r.workout_id, completed: !!r.completed }))
-        : (tpl ?? []).filter((r: { student_id: string }) => r.student_id === uid)
+        : (tpl ?? []).filter((r: { student_id: string; day_of_week: number }) => r.student_id === uid && r.day_of_week === dow)
            .map((r: { workout_id: string }) => ({ workout_id: r.workout_id, completed: false }));
       // a date carries a workout at most once; a completed twin wins
       const byId = new Map<string, boolean>();
@@ -157,14 +163,16 @@ Deno.serve(async (req) => {
   // ── 19:30 daily quests (+ imaginary workouts, which live on that board) ──
   if (questsDue.size) {
     const uids = [...questsDue];
-    const questDay = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     const [{ data: qs }, { data: done }, day] = await Promise.all([
       admin.from('daily_quests').select('id, student_id').in('student_id', uids).eq('active', true),
-      admin.from('daily_quest_completions').select('daily_quest_id, student_id')
-        .in('student_id', uids).eq('completion_date', questDay),
+      admin.from('daily_quest_completions').select('daily_quest_id, student_id, completion_date')
+        .in('student_id', uids).in('completion_date', [...new Set(uids.map(u => dateOf.get(u)!))]),
       todaysWorkouts(uids),
     ]);
-    const doneSet = new Set((done ?? []).map((d: { daily_quest_id: string; student_id: string }) => `${d.student_id}|${d.daily_quest_id}`));
+    // only completions on THIS player's local today count
+    const doneSet = new Set((done ?? [])
+      .filter((d: { student_id: string; completion_date: string }) => d.completion_date === dateOf.get(d.student_id))
+      .map((d: { daily_quest_id: string; student_id: string }) => `${d.student_id}|${d.daily_quest_id}`));
     for (const uid of uids) {
       const openQuests = (qs ?? []).filter((q: { id: string; student_id: string }) =>
         q.student_id === uid && !doneSet.has(`${uid}|${q.id}`)).length;
