@@ -33,13 +33,13 @@ function formatDate(ts) {
   return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// ג”€ג”€ג”€ Admin review of a player's weekly check-up ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€
+// ─── Admin review of a player's weekly check-up ─────────────────────────────────
 // Reached from PlayerAdminScreen ("CHECK-UP" tile). Three jobs on one screen:
 //   1. Set the player's recurring check-up DAY.
 //   2. Review their latest SUBMITTED check-up (Part-1 answers + Part-2 exercise
-//      clips/notes) and reply ג€” either a feedback video URL + note, or, for a
+//      clips/notes) and reply — either a feedback video URL + note, or, for a
 //      shallow submission, a written note on its own (NOTE ONLY).
-//   3. THIS PLAYER'S CHECK-UP ג€” the one list they actually fill in, edited in
+//   3. THIS PLAYER'S CHECK-UP — the one list they actually fill in, edited in
 //      place. It shows the class standard until something is changed here; the
 //      first change forks it onto the player (see CheckupTemplateEditor), so a
 //      personal tweak is just an edit + save, never a second structure on the page.
@@ -50,7 +50,7 @@ function formatDate(ts) {
 // while screen-recording it for the player, so on a desktop-sized canvas
 // (`useDesktopLayout`) the card widens past CARD_W, the answers and the exercise
 // cards go TWO-UP, the clips get a taller frame and every label/field steps up a
-// size ג€” a phone-width column on a 1920 monitor reads as an unfinished app in a
+// size — a phone-width column on a 1920 monitor reads as an unfinished app in a
 // recording. On a phone nothing changes: `wide` is false and every desktop style
 // drops out. The rule for editing this screen is that `wide` only ever ADDS an
 // override on top of the phone style, never replaces the phone layout.
@@ -70,13 +70,13 @@ export default function AdminCheckupScreen({ navigation, route }) {
   const [fbUrl,   setFbUrl]     = useState('');
   const [fbNote,  setFbNote]    = useState('');
   // How this reply goes out. A shallow check-up (a few written words, nothing
-  // filmed) doesn't need a recorded video back ג€” NOTE ONLY drops the URL field
+  // filmed) doesn't need a recorded video back — NOTE ONLY drops the URL field
   // and makes the written note the whole reply.
   const [fbMode,  setFbMode]    = useState('video');   // 'video' | 'note'
   const [saving,  setSaving]    = useState(false);
   const [savedMsg,setSavedMsg]  = useState(false);
   // The reply the player is looking at RIGHT NOW (their latest answered
-  // check-up) ג€” shown so the coach can open the link and check it plays.
+  // check-up) — shown so the coach can open the link and check it plays.
   const [sent, setSent] = useState(null);
   const [errorMsg,setErrorMsg]  = useState('');
   const [checkupDay, setCheckupDay] = useState(null);
@@ -93,35 +93,35 @@ export default function AdminCheckupScreen({ navigation, route }) {
   // then READ-ONLY until he asks to edit: he screen-records himself going over a
   // player's submitted check-up, and the authoring list hanging open under the
   // review is a second page of content in that recording that the player has no
-  // reason to see. Two steps, deliberately ג€” OPEN gives the clean numbered list
+  // reason to see. Two steps, deliberately — OPEN gives the clean numbered list
   // (which IS worth recording, hence it survived), EDIT adds the admin chrome.
   const [tplOpen,    setTplOpen]    = useState(false);
   const [tplEditing, setTplEditing] = useState(false);
   // What the closed row reports. The editor is unmounted while the section is
   // shut, so it cannot be the one to answer "personal or standard, and how many
-  // of each" ג€” the screen resolves that itself, on load and on every close.
+  // of each" — the screen resolves that itself, on load and on every close.
   const [tplCounts,  setTplCounts]  = useState({ questions: 0, exercises: 0 });
   const [fbFocus,    setFbFocus]    = useState(null);   // 'url' | 'note' | null
 
-  // ג”€ג”€ The week's milestones ג”€ג”€
+  // ── The week's milestones ──
   // What the coach sets NEXT and what the submission being reviewed CLOSED
-  // (`scored` ג€” the goals set a week ago, with the player's ticks on them).
+  // (`scored` — the goals set a week ago, with the player's ticks on them).
   // Writing the next week's goals happens in the same breath as the feedback,
   // because this is the moment the coach knows what to ask for.
   //
   // The milestones are typed as TEXT, in the goals language (`1. do this`, one per
-  // line ג€” see parseGoalsText). One box, typed the way you'd write it on paper,
+  // line — see parseGoalsText). One box, typed the way you'd write it on paper,
   // instead of a rack of input rows to tab between every week.
   const [goalText,  setGoalText]  = useState('');
   const [scored,    setScored]    = useState([]);
   const [goalFocus, setGoalFocus] = useState(false);
-  // What that text actually means ג€” the live parse, which is both what gets
+  // What that text actually means — the live parse, which is both what gets
   // saved and what the preview renders.
   const parsedGoals = useMemo(() => parseGoalsText(goalText), [goalText]);
   const onSourceChange = useCallback(src => setTplSource(src), []);
   const hasOverride = tplSource === 'player';
 
-  // Resolve the list this player fills in WITHOUT mounting the editor ג€” the
+  // Resolve the list this player fills in WITHOUT mounting the editor — the
   // chip ('PERSONAL' / 'CLASS STANDARD') and the closed row's tally have to be
   // right before anything is opened.
   const loadTplSummary = useCallback(async (cls) => {
@@ -145,7 +145,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
         .eq('id', player.id)
         .maybeSingle();
       setCheckupDay(prof?.checkup_day ?? null);
-      // The profile is the authority on the class (the roster row can be stale) ג€”
+      // The profile is the authority on the class (the roster row can be stale) —
       // the editor needs it to know which standard this player inherits.
       setClassId(prof?.class_id ?? player.class_id ?? null);
       await loadTplSummary(prof?.class_id ?? player.class_id ?? null);
@@ -153,7 +153,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
       await purgeExpiredCheckups(player.id);
 
       // The milestones, both halves: the goals still open on this player (what the
-      // editor starts from ג€” mid-week edits amend the set rather than stacking a
+      // editor starts from — mid-week edits amend the set rather than stacking a
       // second one), and, further down, the goals their latest submission closed.
       const openGoals = await fetchActiveGoals(player.id);
       setGoalText(formatGoalsText(openGoals));
@@ -186,7 +186,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
         setFbNote(latest.feedback_note ?? '');
         // A reply already sent as note-only reopens in note-only mode.
         setFbMode(latest.feedback_at && !latest.feedback_url ? 'note' : 'video');
-        // How last week's milestones actually went ג€” read straight off the goals the
+        // How last week's milestones actually went — read straight off the goals the
         // player's submission closed.
         setScored(await fetchGoalsForCheckup(latest.id));
       } else {
@@ -206,7 +206,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
     setErrorMsg(''); setSavedMsg(false);
     const noteOnly = fbMode === 'note';
     if (noteOnly && !fbNote.trim()) {
-      setErrorMsg('Write a note ג€” in note-only mode that IS the reply.');
+      setErrorMsg('Write a note — in note-only mode that IS the reply.');
       return;
     }
     if (!noteOnly && !fbUrl.trim() && !fbNote.trim()) {
@@ -234,7 +234,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
       setCheckup(data);
       setSent(data);
 
-      // The reply and the next week's goals go out together ג€” one button, because
+      // The reply and the next week's goals go out together — one button, because
       // to the player they are one thing: "here's how that went, here's the week."
       // The goals are written AFTER the feedback so a failure here can never lose
       // a reply the coach already recorded; the error says which half landed.
@@ -249,7 +249,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
     setSaving(false);
   }
 
-  // The milestones on their own, with no reply attached ג€” the player has never
+  // The milestones on their own, with no reply attached — the player has never
   // submitted, so there is no check-up to hang feedback on (source_checkup_id
   // stays null; the goals belong to the player either way).
   async function handleSaveGoalsOnly() {
@@ -266,7 +266,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
   }
 
   // Typing again means the SAVED banner is about something older than what's on
-  // screen ג€” drop it, the same way the feedback fields do.
+  // screen — drop it, the same way the feedback fields do.
   function onGoalTextChange(t) {
     setSavedMsg(false);
     setGoalText(t);
@@ -287,14 +287,14 @@ export default function AdminCheckupScreen({ navigation, route }) {
     setSavingDay(false);
   }
 
-  // Drop this player's personal list ג†’ they inherit their class standard again.
+  // Drop this player's personal list → they inherit their class standard again.
   // Destructive (their tailored questions/exercises are deleted), so it asks first.
   function askReset() {
     if (busyTpl || !player?.id) return;
     setConfirm({
       title: 'BACK TO CLASS STANDARD',
       message: "This player's personal questions and exercises will be deleted and they'll fill in their class standard again.",
-      confirmLabel: 'ג†÷  BACK TO STANDARD',
+      confirmLabel: '↺  BACK TO STANDARD',
       tone: 'danger',
       onConfirm: resetToStandard,
     });
@@ -315,12 +315,12 @@ export default function AdminCheckupScreen({ navigation, route }) {
   }
 
   const hasFeedback = !!checkup?.feedback_at;
-  // Is there anything in the box? Drives the send button's wording ג€” the coach
+  // Is there anything in the box? Drives the send button's wording — the coach
   // should be able to read off the button that the goals go out with the reply.
   const anyGoal = parsedGoals.length > 0;
 
   // Closing also leaves edit mode, so the section always REOPENS on the clean
-  // read-only list ג€” the state the coach records in ג€” and never on whatever
+  // read-only list — the state the coach records in — and never on whatever
   // chrome he left showing last time. Re-resolving on close keeps the collapsed
   // row's tally honest after an add or a delete.
   function toggleTpl() {
@@ -349,9 +349,9 @@ export default function AdminCheckupScreen({ navigation, route }) {
           {checkup && (
             <View style={[styles.submitBanner, wide && W.submitBanner]}>
               <Text style={[styles.submitBannerText, wide && W.submitBannerText]}>
-                ג“  SUBMITTED {formatDate(checkup.submitted_at).toUpperCase()}
+                ✓  SUBMITTED {formatDate(checkup.submitted_at).toUpperCase()}
               </Text>
-              {hasFeedback && <Text style={[styles.submitBannerDone, wide && W.submitBannerDone]}>ג˜… FEEDBACK SENT</Text>}
+              {hasFeedback && <Text style={[styles.submitBannerDone, wide && W.submitBannerDone]}>★ FEEDBACK SENT</Text>}
             </View>
           )}
 
@@ -368,16 +368,16 @@ export default function AdminCheckupScreen({ navigation, route }) {
                   <Text selectable style={[styles.sentUrl, wide && W.sentUrl]} numberOfLines={2}>{sent.feedback_url}</Text>
                   <View style={styles.sentActions}>
                     <PillButton
-                      label="ג–¶ OPEN LINK" size="sm"
-                      onPress={() => Linking.openURL(sent.feedback_url).catch(() => setErrorMsg('That link could not be opened ג€” check it is a full https:// address.'))}
+                      label="▶ OPEN LINK" size="sm"
+                      onPress={() => Linking.openURL(sent.feedback_url).catch(() => setErrorMsg('That link could not be opened — check it is a full https:// address.'))}
                     />
                   </View>
                 </>
               ) : (
-                <Text style={[styles.sentNone, wide && W.sentNone]}>Note only ג€” no video link.</Text>
+                <Text style={[styles.sentNone, wide && W.sentNone]}>Note only — no video link.</Text>
               )}
               {!!sent.feedback_note && (
-                <Text style={[styles.sentNote, wide && W.sentNote]} numberOfLines={3}>ג€{sent.feedback_note}ג€</Text>
+                <Text style={[styles.sentNote, wide && W.sentNote]} numberOfLines={3}>{sent.feedback_note}</Text>
               )}
             </View>
           )}
@@ -400,14 +400,14 @@ export default function AdminCheckupScreen({ navigation, route }) {
             })}
           </View>
 
-          {/* ג”€ג”€ Review ג”€ג”€ */}
+          {/* ── Review ── */}
           {!checkup ? (
             <>
               <View style={styles.emptyBox}>
-                <Text style={styles.emptyIcon}>ג—‡</Text>
+                <Text style={styles.emptyIcon}>◇</Text>
                 <Text style={styles.emptyText}>This player hasn't submitted a check-up yet.</Text>
               </View>
-              {/* There's nothing to reply to yet ג€” but the milestones don't wait for
+              {/* There's nothing to reply to yet — but the milestones don't wait for
                   a first submission. Set it here and it's on their check-up screen
                   from the moment they open it. */}
               <View style={[styles.feedbackBlock, wide && W.feedbackBlock]}>
@@ -418,13 +418,13 @@ export default function AdminCheckupScreen({ navigation, route }) {
                   onFocus={() => setGoalFocus(true)} onBlur={() => setGoalFocus(false)}
                 />
                 {!!errorMsg && (
-                  <View style={styles.errorBox}><Text style={styles.errorText}>ג   {errorMsg}</Text></View>
+                  <View style={styles.errorBox}><Text style={styles.errorText}>⚠  {errorMsg}</Text></View>
                 )}
                 {savedMsg && (
-                  <View style={styles.savedBox}><Text style={styles.savedText}>ג“  GOALS SAVED</Text></View>
+                  <View style={styles.savedBox}><Text style={styles.savedText}>✓  GOALS SAVED</Text></View>
                 )}
                 <PillButton
-                  label={saving ? 'SAVINGג€¦' : 'SAVE MILESTONES'}
+                  label={saving ? 'SAVING…' : 'SAVE MILESTONES'}
                   onPress={handleSaveGoalsOnly}
                   loading={saving}
                   disabled={!anyGoal}
@@ -437,7 +437,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
             </>
           ) : (
             <>
-              {/* How the milestones you set last time actually went ג€” first thing on
+              {/* How the milestones you set last time actually went — first thing on
                   the review, because it is the question the rest of the check-up
                   is evidence for. Same card the player ticks, ticks and all. */}
               {scored.length > 0 && (
@@ -464,7 +464,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                         <View style={styles.qBlock}>
                           <Text style={[styles.qPrompt, wide && W.qPrompt]}>{a.prompt}</Text>
                           <View style={[styles.notePanel, wide && W.notePanel]}>
-                            <Text style={[styles.notePanelText, wide && W.notePanelText]}>{a.answer_text || 'ג€”'}</Text>
+                            <Text style={[styles.notePanelText, wide && W.notePanelText]}>{a.answer_text || '—'}</Text>
                           </View>
                         </View>
                       </View>
@@ -488,7 +488,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                           <Text style={[styles.clipCount, wide && W.clipMeta]}>{g.videos.length} CLIPS</Text>
                         )}
                         {g.videos.length === 0 && (
-                          <Text style={[styles.clipNoClip, wide && W.clipMeta]}>NO CLIP ֲ· NOTE ONLY</Text>
+                          <Text style={[styles.clipNoClip, wide && W.clipMeta]}>NO CLIP · NOTE ONLY</Text>
                         )}
                       </View>
                       {!!g.prompt && <Text style={[styles.clipName, wide && W.clipName]}>{g.prompt}</Text>}
@@ -499,7 +499,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                           )}
                           <ReviewClip url={v.video_url} wide={wide} />
                           <TouchableOpacity onPress={() => Linking.openURL(playableVideoUrl(v.video_url) ?? v.video_url)}>
-                            <Text style={[styles.openLink, wide && W.openLink]}>ג₪“  OPEN / DOWNLOAD CLIP</Text>
+                            <Text style={[styles.openLink, wide && W.openLink]}>⤓  OPEN / DOWNLOAD CLIP</Text>
                           </TouchableOpacity>
                         </View>
                       ))}
@@ -522,8 +522,8 @@ export default function AdminCheckupScreen({ navigation, route }) {
               <View style={[styles.feedbackBlock, wide && W.feedbackBlock]}>
                 <SectionTitle wide={wide}>YOUR FEEDBACK</SectionTitle>
 
-                {/* Two ways to reply. NOTE ONLY is for the shallow check-up ג€” a
-                    few written words, nothing filmed ג€” where recording a video
+                {/* Two ways to reply. NOTE ONLY is for the shallow check-up — a
+                    few written words, nothing filmed — where recording a video
                     back is more than the submission asked for. */}
                 <View style={[styles.modeRow, wide && W.modeRow]}>
                   {[
@@ -552,7 +552,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                       style={[styles.input, wide && W.input, fbFocus === 'url' && styles.inputFocus]}
                       onFocus={() => setFbFocus('url')}
                       onBlur={() => setFbFocus(null)}
-                      placeholder="Paste a link to the feedback clip you recordedג€¦"
+                      placeholder="Paste a link to the feedback clip you recorded…"
                       placeholderTextColor={C.textMuted}
                       value={fbUrl}
                       onChangeText={setFbUrl}
@@ -573,8 +573,8 @@ export default function AdminCheckupScreen({ navigation, route }) {
                   onFocus={() => setFbFocus('note')}
                   onBlur={() => setFbFocus(null)}
                   placeholder={fbMode === 'note'
-                    ? 'Your whole reply ג€” no video this timeג€¦'
-                    : 'A few words alongside the videoג€¦'}
+                    ? 'Your whole reply — no video this time…'
+                    : 'A few words alongside the video…'}
                   placeholderTextColor={C.textMuted}
                   value={fbNote}
                   onChangeText={setFbNote}
@@ -583,12 +583,12 @@ export default function AdminCheckupScreen({ navigation, route }) {
                   textAlignVertical="top"
                 />
 
-                {/* ג”€ג”€ NEXT WEEK'S MILESTONES ג”€ג”€
+                {/* ── NEXT WEEK'S MILESTONES ──
                     Written here, with the reply, and sent by the same button.
                     These land as the FACE of the player's check-up screen: the
                     first thing they see all week, ticked off one by one, and
                     scored back to you on their next submission. Keep them few
-                    and concrete ג€” this is a week, not a plan. */}
+                    and concrete — this is a week, not a plan. */}
                 <GoalEditor
                   text={goalText} goals={parsedGoals} focus={goalFocus} wide={wide}
                   onChange={onGoalTextChange}
@@ -596,18 +596,18 @@ export default function AdminCheckupScreen({ navigation, route }) {
                 />
 
                 {!!errorMsg && (
-                  <View style={styles.errorBox}><Text style={styles.errorText}>ג   {errorMsg}</Text></View>
+                  <View style={styles.errorBox}><Text style={styles.errorText}>⚠  {errorMsg}</Text></View>
                 )}
                 {savedMsg && (
                   <View style={styles.savedBox}>
                     <Text style={styles.savedText}>
-                      {anyGoal ? 'ג“  FEEDBACK + MILESTONES SAVED' : 'ג“  FEEDBACK SAVED'}
+                      {anyGoal ? '✓  FEEDBACK + MILESTONES SAVED' : '✓  FEEDBACK SAVED'}
                     </Text>
                   </View>
                 )}
 
                 <PillButton
-                  label={saving ? 'SAVINGג€¦'
+                  label={saving ? 'SAVING…'
                     : hasFeedback ? (anyGoal ? 'UPDATE FEEDBACK + MILESTONES' : 'UPDATE FEEDBACK')
                     : anyGoal ? 'SEND FEEDBACK + MILESTONES'
                     : fbMode === 'note' ? 'SEND NOTE' : 'SEND FEEDBACK'}
@@ -622,13 +622,13 @@ export default function AdminCheckupScreen({ navigation, route }) {
             </>
           )}
 
-          {/* ג”€ג”€ This player's check-up ג€” ONE list, edited in place ג”€ג”€ */}
+          {/* ── This player's check-up — ONE list, edited in place ── */}
           <View style={[styles.customizeBlock, wide && W.customizeBlock]}>
             <View style={styles.customizeHead}>
               <SectionTitle wide={wide}>THIS PLAYER'S CHECK-UP</SectionTitle>
               <View style={styles.headRight}>
                 {/* v2 ('global'): questions are global, exercises always the
-                    player's own ג€” there is no standard/personal split to show. */}
+                    player's own — there is no standard/personal split to show. */}
                 {tplSource !== 'global' && (
                 <View style={[styles.scopeChip, wide && W.scopeChip, hasOverride ? styles.scopeChipCustom : styles.scopeChipStd]}>
                   <Text style={[styles.scopeChipText, wide && W.scopeChipText, hasOverride ? styles.scopeChipTextCustom : styles.scopeChipTextStd]}>
@@ -636,7 +636,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                   </Text>
                 </View>
                 )}
-                {/* EDIT only exists once the section is open ג€” it acts on a list
+                {/* EDIT only exists once the section is open — it acts on a list
                     that isn't on screen otherwise. */}
                 {tplOpen && (
                   <PillButton
@@ -648,7 +648,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
                   />
                 )}
                 <PillButton
-                  label={tplOpen ? 'ג–²  CLOSE' : 'ג–¼  OPEN'}
+                  label={tplOpen ? '▲  CLOSE' : '▼  OPEN'}
                   onPress={toggleTpl}
                   variant="outline"
                   tone={tplOpen ? 'muted' : 'accent'}
@@ -662,14 +662,14 @@ export default function AdminCheckupScreen({ navigation, route }) {
             {!tplOpen && (
               <Text style={[styles.customizeClosed, wide && W.customizeClosed]}>
                 {tplCounts.questions + tplCounts.exercises === 0
-                  ? 'Nothing authored yet ג€” open to build this playerג€™s check-up.'
-                  : `${tplCounts.questions} question${tplCounts.questions === 1 ? '' : 's'} ֲ· ${tplCounts.exercises} exercise${tplCounts.exercises === 1 ? '' : 's'}`}
+                  ? 'Nothing authored yet — open to build this player’s check-up.'
+                  : `${tplCounts.questions} question${tplCounts.questions === 1 ? '' : 's'} · ${tplCounts.exercises} exercise${tplCounts.exercises === 1 ? '' : 's'}`}
               </Text>
             )}
 
             {tplOpen && (
               <>
-                {/* The explainer belongs to the editing state ג€” the clean view
+                {/* The explainer belongs to the editing state — the clean view
                     stays clean, so it can be on screen while the coach is
                     recording. */}
                 {tplEditing && (
@@ -677,8 +677,8 @@ export default function AdminCheckupScreen({ navigation, route }) {
                     {tplSource === 'global'
                       ? 'Questions tagged ALL PLAYERS come from Check-up Templates. Add extra questions for this player and their exercises here.'
                       : hasOverride
-                      ? 'Tailored to this player. Every change saves to them only ג€” their class standard is untouched.'
-                      : "What this player fills in, inherited from their class. Change anything here and it becomes theirs alone ג€” the class standard stays as it is."}
+                      ? 'Tailored to this player. Every change saves to them only — their class standard is untouched.'
+                      : "What this player fills in, inherited from their class. Change anything here and it becomes theirs alone — the class standard stays as it is."}
                   </Text>
                 )}
 
@@ -692,7 +692,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
 
                 {tplEditing && hasOverride && (
                   <PillButton
-                    label={busyTpl ? 'RESETTINGג€¦' : 'ג†÷  BACK TO CLASS STANDARD'}
+                    label={busyTpl ? 'RESETTING…' : '↺  BACK TO CLASS STANDARD'}
                     onPress={askReset}
                     loading={busyTpl}
                     tone="danger"
@@ -726,13 +726,13 @@ export default function AdminCheckupScreen({ navigation, route }) {
 // On a PHONE it is the fixed 220-high row it has always been. On DESKTOP the box
 // is shaped to the CLIP instead: the coach films these on a phone, so most are
 // portrait, and a portrait clip dropped into a ~1100-wide fixed-height box is a
-// stamp between two grey slabs ג€” which is most of what the wasted space on that
+// stamp between two grey slabs — which is most of what the wasted space on that
 // monitor was actually made of. `VideoPlayer.onRatio` reports the real aspect as
 // soon as the metadata lands, and until then the neutral box below holds the
 // layout so nothing jumps.
-// ג”€ג”€ג”€ The milestones editor ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€
+// ─── The milestones editor ─────────────────────────────────────────────────────────
 // The coach's half of the week's goals: a short numbered list, one line each. It
-// appears in TWO places on this screen ג€” inside the reply (the normal case: you
+// appears in TWO places on this screen — inside the reply (the normal case: you
 // answer the check-up and set the week in the same breath) and inside the empty
 // state (a player who has never submitted still needs a first set). Same
 // rows, same limits; only the button that saves them differs.
@@ -747,7 +747,7 @@ function GoalEditor({ text, goals, focus, wide, onChange, onFocus, onBlur }) {
         </Text>
       </View>
       <Text style={styles.goalHint}>
-        The face of their check-up screen ג€” they tick these off as the week goes.
+        The face of their check-up screen — they tick these off as the week goes.
       </Text>
 
       {/* THE LANGUAGE, stated where it is typed. One line, because the whole
@@ -755,7 +755,7 @@ function GoalEditor({ text, goals, focus, wide, onChange, onFocus, onBlur }) {
       <View style={styles.langBar}>
         <Text style={styles.langCode}>1.</Text>
         <Text style={styles.langText}>
-          number, dot, space, then the goal ג€” one per line
+          number, dot, space, then the goal — one per line
         </Text>
       </View>
 
@@ -775,7 +775,7 @@ function GoalEditor({ text, goals, focus, wide, onChange, onFocus, onBlur }) {
       />
 
       {/* What the player will actually see. The parse is forgiving, so the only
-          honest way to show what was understood is to render it ג€” the same card
+          honest way to show what was understood is to render it — the same card
           their screen uses, with the same numbering. */}
       {goals.length > 0 && (
         <>
@@ -791,7 +791,7 @@ function GoalEditor({ text, goals, focus, wide, onChange, onFocus, onBlur }) {
       )}
       {over && (
         <Text style={styles.goalOver}>
-          A week holds {MAX_GOALS} goals ג€” anything past that is dropped.
+          A week holds {MAX_GOALS} goals — anything past that is dropped.
         </Text>
       )}
     </View>
@@ -807,7 +807,7 @@ function ReviewClip({ url, wide }) {
   // Height from the clip, floored so a wide clip is still watchable and capped
   // so a tall one can't push the next exercise off the screen.
   const h = ratio && boxW ? Math.max(260, Math.min(boxW / ratio, 620)) : 420;
-  // ג€¦and then the width follows the height for anything narrower than the cell,
+  // …and then the width follows the height for anything narrower than the cell,
   // so a portrait clip is a portrait player, centred.
   const w = ratio ? Math.min(boxW || 0, h * ratio) || undefined : undefined;
 
@@ -901,7 +901,7 @@ const styles = StyleSheet.create({
   clipCount: { fontFamily: F.heading, fontSize: 12, color: C.textMuted, letterSpacing: 2 },
   clipNoClip: { fontFamily: F.heading, fontSize: 12, color: '#B4884A', letterSpacing: 2 },
   clipName: { fontFamily: F.heading, fontSize: 22, color: C.iceGlow, letterSpacing: 1.2, lineHeight: 28 },
-  // Second and later clips of the SAME exercise: a soft rule, not a card edge ג€”
+  // Second and later clips of the SAME exercise: a soft rule, not a card edge —
   // it must never read as loudly as the gap between two exercises.
   clipSplit: {
     marginTop: 18, paddingTop: 14,
@@ -950,13 +950,13 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 12,
     paddingHorizontal: 16, paddingVertical: 15, fontFamily: F.body, fontSize: 16, color: C.text,
-    // No browser focus ring on web ג€” see CheckupTemplateEditor.
+    // No browser focus ring on web — see CheckupTemplateEditor.
     ...Platform.select({ web: { outlineStyle: 'none', outlineWidth: 0 }, default: {} }),
   },
   inputFocus: { borderColor: C.iceGlow },
   multiline: { minHeight: 110, paddingTop: 14, lineHeight: 24 },
 
-  // Next week's milestones ג€” numbered rows, one line each, sitting under the note.
+  // Next week's milestones — numbered rows, one line each, sitting under the note.
   goalBlock: {
     marginTop: 24, paddingTop: 16,
     borderTopWidth: 1, borderTopColor: C.cardBorder,
@@ -1018,15 +1018,15 @@ const styles = StyleSheet.create({
   },
 });
 
-// ג”€ג”€ג”€ THE DESKTOP OVERRIDES ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€ג”€
+// ─── THE DESKTOP OVERRIDES ──────────────────────────────────────────────────
 // Applied ON TOP of `styles` (never instead of them) whenever the canvas is
-// desktop-sized ג€” see the `wide` note on the component. Keeping them in their
+// desktop-sized — see the `wide` note on the component. Keeping them in their
 // own sheet rather than threading a scale factor through every number means the
 // phone layout above stays readable as the one real layout, and a desktop tweak
 // can never accidentally move the phone.
 //
 // The measure: at DESKTOP_CARD_W the card is ~2400 canvas units, so a two-up
-// grid cell is ~1160 ג€” the reason the type steps up rather than the lines just
+// grid cell is ~1160 — the reason the type steps up rather than the lines just
 // running longer. A one-column body at this width would set 200-character
 // lines, which is worse than the dead space it replaced.
 const W = StyleSheet.create({
