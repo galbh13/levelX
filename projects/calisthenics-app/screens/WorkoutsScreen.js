@@ -838,7 +838,9 @@ export default function WorkoutsScreen({ navigation, route }) {
       {/* Outer keeps the 28px side inset; the tour highlights the INNER row so its
           box hugs SUN→SAT (the day cells) instead of spanning the full padded width. */}
       <View style={[styles.calendarGrid, compact && styles.calendarGridCompact]}>
-       <View ref={tourWeekRef} collapsable={false} style={styles.calendarRow}>
+       {/* minHeight = the cell height: on the phone the row measured shorter
+           than its cells, so whatever sat below it slid up under the days. */}
+       <View ref={tourWeekRef} collapsable={false} style={[styles.calendarRow, { minHeight: compact ? 96 : 104 }]}>
         {weekDays.map((day, i) => {
           // Imaginary workouts are left off the board (cells + day list) — they
           // live in DAILY QUESTS on Home; EDIT DAY still lists and edits them.
@@ -1250,11 +1252,6 @@ export default function WorkoutsScreen({ navigation, route }) {
                       </View>
                     );
                   })}
-                  {plan.leftover.length > 0 && (
-                    <Text style={styles.planLeftover}>
-                      Not enough days for {plan.leftover.length} workout{plan.leftover.length === 1 ? '' : 's'}: {plan.leftover.map(w => w.title).join(', ')}
-                    </Text>
-                  )}
                 </ScrollView>
               </>
             )}
