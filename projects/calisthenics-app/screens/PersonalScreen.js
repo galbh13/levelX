@@ -326,6 +326,22 @@ export default function PersonalScreen({ navigation, route }) {
                       </View>
                     </Pressable>
 
+                    {/* NUTRITION (jade) — daily targets, the AI prompt to copy,
+                        and the weekly weight + photo check-in. The coach sets the
+                        targets from this same node (studentId → coach view). */}
+                    <Pressable
+                      style={({ pressed }) => [styles.panel, styles.panelNutrition, pressed && styles.panelPressed]}
+                      onPress={() => navigation.navigate('Nutrition', adminView ? { studentId: me?.id } : undefined)}
+                    >
+                      <View style={styles.panelHeader}>
+                        <View style={[styles.panelHeaderBar, styles.panelHeaderBarNutrition]} />
+                        <Text style={[styles.panelHeaderText, styles.panelHeaderTextNutrition, styles.panelHeaderFill]} numberOfLines={1}>
+                          NUTRITION
+                        </Text>
+                        <Text style={[styles.panelArrow, { color: '#3BE8A0' }]}>›</Text>
+                      </View>
+                    </Pressable>
+
                     {/* THE SYSTEM (purple) — the door to the second list. It used
                         to be a [coming soon...] node itself; now it OPENS, and the
                         things that aren't ready live inside it. The tour still
@@ -488,6 +504,15 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
   panelArrowPlan: { color: EMBER },
+
+  // ── NUTRITION — the jade panel ──
+  panelNutrition:           { borderColor: '#1d5a44', shadowColor: '#3BE8A0', shadowOpacity: 0.22 },
+  panelHeaderBarNutrition:  { backgroundColor: '#3BE8A0', shadowColor: '#3BE8A0' },
+  panelHeaderTextNutrition: {
+    color: '#3BE8A0',
+    textShadowColor: 'rgba(59,232,160,0.35)',
+    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
+  },
 
   // ── 4-WEEK PLAN, COLD ──
   // Same box, no fire. A finished (or un-started) plan is a door to an archive,

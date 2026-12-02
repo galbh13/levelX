@@ -54,6 +54,7 @@ import QuestTreeScreen         from './screens/QuestTreeScreen';
 import PersonalScreen          from './screens/PersonalScreen';
 import HunterStatusScreen      from './screens/HunterStatusScreen';
 import FourWeekPlanScreen      from './screens/FourWeekPlanScreen';
+import NutritionScreen         from './screens/NutritionScreen';
 import AdminCheckupInboxScreen from './screens/AdminCheckupInboxScreen';
 import AdminBusinessScreen     from './screens/AdminBusinessScreen';
 import AdminPlansScreen        from './screens/AdminPlansScreen';
@@ -500,6 +501,7 @@ function PersonalNavigator() {
       {/* The coach's 4-week runway, read-only here. The SAME screen is registered
           on the admin stack below, where it becomes the editor. */}
       <PersonalStack.Screen name="FourWeekPlan" component={FourWeekPlanScreen} />
+      <PersonalStack.Screen name="Nutrition"    component={NutritionScreen} />
       {/* THE SYSTEM → TUTORIAL: the coach's video courses (lib/tutorials.js). */}
       <PersonalStack.Screen name="Tutorials"    component={TutorialsScreen} />
       <PersonalStack.Screen name="Tutorial"     component={TutorialScreen} />
@@ -530,6 +532,7 @@ function AdminNavigator() {
         {/* Same screen as the player's, but entered with a studentId — which is
             what turns the four week cards into the coach's editor. */}
         <AdminStack.Screen name="FourWeekPlan"      component={FourWeekPlanScreen} />
+        <AdminStack.Screen name="Nutrition"         component={NutritionScreen} />
         <AdminStack.Screen name="PlayerCheckup"     component={AdminCheckupScreen} />
         <AdminStack.Screen name="PlayerEnvironment" component={PlayerEnvironmentScreen} />
         <AdminStack.Screen name="CheckupTemplates"  component={AdminCheckupTemplateScreen} />

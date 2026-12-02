@@ -14,7 +14,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { sendExpoPush, type PushMessage } from '../_shared/expoPush.ts';
 
-const SLOTS = { checkup: 9 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
+const SLOTS = { checkup: 9 * 60, body: 10 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
+const BODY_DAY = 0; // Sunday — weekly weight + photo check-in (NUTRITION)
 
 // ── The voice. Each scenario is a POOL; one line is picked at random per send.
 // {w} = workout title, {n} = how many are left. Add lines freely.
@@ -41,6 +42,11 @@ const COPY = {
     ['Daily quests still open ⚡', '{n} left today. Finish before the day ends.'],
     ['Quest log not cleared 🗡️', '{n} daily quests waiting. Close them out.'],
     ['Almost there ⚡', 'Just {n} daily quests between you and a clean day.'],
+  ],
+  body: [
+    ['Weekly check-in 📸', 'Step on the scale and snap a photo. 30 seconds.'],
+    ['Progress picture day 📸', 'Log your weight + one photo. Future you will thank you.'],
+    ['Check-in time ⚖️', "New week. What's the number? Add your weight and a photo."],
   ],
   steps: [
     ['Get off the couch 🛋️', 'Your steps are not going to walk themselves. Move.'],
@@ -98,6 +104,7 @@ Deno.serve(async (req) => {
   // Bucket each player into the slot their local clock is in right now.
   const checkupDue = new Map<string, Due>();
   const trainingDue = new Set<string>();
+  const bodyDue = new Set<string>();
   const questsDue = new Set<string>();
   const dateOf = new Map<string, string>(); // player → their LOCAL YYYY-MM-DD
   for (const t of tokens) {
@@ -119,6 +126,7 @@ Deno.serve(async (req) => {
         checkupDue.set(t.user_id, { grace: isGrace, since: new Date(now.getTime() - msIntoToday - (isGrace ? 86_400_000 : 0)) });
       }
     }
+    if (f === 'body' || (!f && l.weekday === BODY_DAY && inSlot(mins, SLOTS.body))) bodyDue.add(t.user_id);
     if (f === 'training' || (!f && inSlot(mins, SLOTS.training))) trainingDue.add(t.user_id);
     if (f === 'quests' || (!f && inSlot(mins, SLOTS.quests))) questsDue.add(t.user_id);
   }
@@ -185,6 +193,23 @@ Deno.serve(async (req) => {
       })));
     }
     return out;
+  }
+
+  // ── Sunday 10:00 body check-in (only players with nutrition targets) ──────
+  if (bodyDue.size) {
+    const uids = [...bodyDue];
+    const since = new Date(now.getTime() - 6 * 86_400_000).toISOString();
+    const [{ data: tg }, { data: recent }] = await Promise.all([
+      admin.from('nutrition_targets').select('student_id').in('student_id', uids),
+      admin.from('body_checkins').select('student_id').in('student_id', uids).gte('created_at', since),
+    ]);
+    const withTargets = new Set((tg ?? []).map((r: { student_id: string }) => r.student_id));
+    const checked = new Set((recent ?? []).map((r: { student_id: string }) => r.student_id));
+    for (const uid of uids) {
+      if (!withTargets.has(uid) || checked.has(uid)) continue;
+      const [t, b] = pick(COPY.body);
+      push(uid, t, b, 'nutrition');
+    }
   }
 
   // ── 18:00 training ────────────────────────────────────────────────────────
