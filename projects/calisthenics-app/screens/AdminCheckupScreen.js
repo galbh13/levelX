@@ -341,6 +341,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
           title="CHECK-UP"
           subtitle={player?.full_name || '(no name)'}
           onBack={() => navigation.goBack()}
+          right={<OnboardingNext navigation={navigation} route={route} />}
         />
 
         {loading ? (
@@ -707,7 +708,6 @@ export default function AdminCheckupScreen({ navigation, route }) {
 
         </ScrollView>
         )}
-        <OnboardingNext navigation={navigation} route={route} />
       </View>
 
       <SystemConfirm

@@ -747,9 +747,15 @@ export default function WorkoutsScreen({ navigation, route }) {
       {/* Admin-as-coach: BACK to the player hub (this screen is a tab for players,
           so the pill only shows when an admin opened it for a specific player). */}
       {adminMode && (
-        <View style={styles.adminBackRow}>
-          <PillButton label="← BACK" size="sm" onPress={() => navigation.goBack()} />
-        </View>
+        <>
+          <View style={styles.adminBackRow}>
+            <PillButton label="← BACK" size="sm" onPress={() => navigation.goBack()} />
+          </View>
+          {/* Onboarding flow: NEXT mirrors BACK in the top-right corner. */}
+          <View style={styles.adminNextRow}>
+            <OnboardingNext navigation={navigation} route={route} />
+          </View>
+        </>
       )}
 
       {/* ── Header ── */}
@@ -1038,7 +1044,6 @@ export default function WorkoutsScreen({ navigation, route }) {
           left over lands HERE, below the card, instead of inflating an empty
           panel that swallowed ~70% of the phone. */}
       <View style={styles.bodySpacer} />
-      <OnboardingNext navigation={navigation} route={route} />
 
       </View>
 
@@ -1275,6 +1280,7 @@ const styles = StyleSheet.create({
 
   // Admin BACK pill — absolute so it overlays the header's top padding without
   // shifting the fixed-height layout.
+  adminNextRow: { position: 'absolute', top: 16, right: 28, zIndex: 10 },
   adminBackRow: {
     position: 'absolute',
     top: 16,

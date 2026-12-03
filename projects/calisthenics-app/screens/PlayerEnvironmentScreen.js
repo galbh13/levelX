@@ -55,7 +55,11 @@ export default function PlayerEnvironmentScreen({ navigation, route }) {
   return (
     <ScreenFrame fill ready={!loading}>
       <View style={styles.card}>
-        <ScreenHeader title="ENVIRONMENT" onBack={() => navigation.goBack()} />
+        <ScreenHeader
+          title="ENVIRONMENT"
+          onBack={() => navigation.goBack()}
+          right={<OnboardingNext navigation={navigation} route={route} />}
+        />
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.body}
@@ -93,7 +97,6 @@ export default function PlayerEnvironmentScreen({ navigation, route }) {
           />
           {!!msg && <Text style={styles.msg}>{msg}</Text>}
         </ScrollView>
-        <OnboardingNext navigation={navigation} route={route} />
       </View>
     </ScreenFrame>
   );

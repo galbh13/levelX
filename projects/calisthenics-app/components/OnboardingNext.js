@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { View, StyleSheet } from 'react-native';
 import PillButton from './PillButton';
 import { supabase } from '../lib/supabase';
 import { openStep, nextStep, completeStep } from '../lib/onboardingFlow';
@@ -8,7 +7,7 @@ import { openStep, nextStep, completeStep } from '../lib/onboardingFlow';
 // was opened as part of the flow (route.params.onboarding) — or, for a screen
 // that IS the start of onboarding wherever it's opened from (the Skills
 // onboarding roster), when the screen passes `step` + `playerId` itself.
-export default function OnboardingNext({ navigation, route, step, playerId }) {
+export default function OnboardingNext({ navigation, route, step, playerId, style }) {
   const ob = route?.params?.onboarding ?? (step && playerId ? { key: step, player: { id: playerId } } : null);
   const [busy, setBusy] = useState(false);
   if (!ob?.key || !ob.player?.id) return null;
@@ -30,20 +29,13 @@ export default function OnboardingNext({ navigation, route, step, playerId }) {
     else navigation.goBack();
   }
 
+  // The mirror of the header's ← BACK pill: same size, same look, top right.
   return (
-    <View style={styles.bar} pointerEvents="box-none">
-      <PillButton
-        label={next ? `DONE · NEXT: ${next.label} ›` : 'FINISH ONBOARDING ✓'}
-        variant="solid" tone="gold" size="md"
-        loading={busy} onPress={go}
-      />
-    </View>
+    <PillButton
+      label={next ? 'NEXT →' : 'FINISH ✓'}
+      size="sm" tone={next ? 'accent' : 'gold'}
+      loading={busy} onPress={go}
+      style={style}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  bar: {
-    paddingHorizontal: 18, paddingTop: 10, paddingBottom: 14,
-    borderTopWidth: 1, borderTopColor: '#1A3A5C', backgroundColor: 'rgba(5,9,18,0.96)',
-  },
-});

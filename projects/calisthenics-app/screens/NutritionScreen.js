@@ -171,6 +171,7 @@ export default function NutritionScreen({ navigation, route }) {
           onBack={() => navigation.goBack()}
           titleStyle={{ color: JADE }}
           backTone={JADE}
+          right={<OnboardingNext navigation={navigation} route={route} />}
         />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {loading ? (
@@ -358,7 +359,6 @@ export default function NutritionScreen({ navigation, route }) {
             </ScrollView>
           )}
         </KeyboardAvoidingView>
-        <OnboardingNext navigation={navigation} route={route} />
       </View>
     </ScreenFrame>
   );

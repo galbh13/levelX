@@ -344,7 +344,11 @@ export default function SkillOnboardingScreen({ navigation, route }) {
   return (
     <ScreenFrame fill>
       <View style={{ flex: 1 }}>
-        <ScreenHeader title={player?.name ?? 'PLAYER'} onBack={back} />
+        <ScreenHeader
+          title={player?.name ?? 'PLAYER'}
+          onBack={back}
+          right={<OnboardingNext navigation={navigation} route={route} step="skills" playerId={playerId} />}
+        />
 
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} stickyHeaderIndices={[1]}>
           {/* HERO — the rank orb */}
@@ -385,7 +389,6 @@ export default function SkillOnboardingScreen({ navigation, route }) {
           ))}
         </ScrollView>
 
-        <OnboardingNext navigation={navigation} route={route} step="skills" playerId={playerId} />
         {openQuest && <QuestPopup quest={openQuest} done={done} setMany={setMany} onClose={() => setOpenQuest(null)} />}
       </View>
     </ScreenFrame>
