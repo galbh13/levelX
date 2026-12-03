@@ -13,7 +13,7 @@ import { fetchPlayerStats, savePlayerStats } from '../lib/profile';
 import {
   MACROS, fetchTargets, saveTargets, hasTargets, buildPrompt,
   fetchCheckins, addCheckin, checkinDueIn,
-  ACTIVITY, PROTEIN_PER_KG, FAT_PER_KG, maintenanceCalories, splitMacros, ageFrom,
+  ACTIVITY, maintenanceCalories, ageFrom,
 } from '../lib/nutrition';
 
 // ─── NUTRITION (Gal, 2026-12-03) ─────────────────────────────────────────────
@@ -56,7 +56,7 @@ export default function NutritionScreen({ navigation, route }) {
   const [msg, setMsg] = useState('');
 
   // coach calculator
-  const [calc, setCalc] = useState({ sex: 'm', age: '', heightCm: '', weightKg: '', activity: 1.55, pk: null, fk: null });
+  const [calc, setCalc] = useState({ sex: 'm', age: '', heightCm: '', weightKg: '', activity: 1.55 });
   const setC = (patch) => setCalc(c => ({ ...c, ...patch }));
   const maintenance = maintenanceCalories(calc);
   // ONE set of targets: calories / protein / fat are the coach's (typed, or
@@ -67,7 +67,6 @@ export default function NutritionScreen({ navigation, route }) {
     return Math.max(0, Math.round((c - p * 4 - f * 9) / 4));
   })();
   const setD = (patch) => setDraft(d => ({ ...d, ...patch }));
-  const perKg = (k) => { const w = Number(String(calc.weightKg).replace(',', '.')); return w > 0 ? String(Math.round(w * k)) : ''; };
 
   // check-in form
   const [formOpen, setFormOpen] = useState(false);
@@ -106,13 +105,6 @@ export default function NutritionScreen({ navigation, route }) {
   }, [viewedId, adminView]);
 
   useEffect(() => { load().finally(() => setLoading(false)); }, [load]);
-
-  // A picked g/kg chip follows the weight if the coach edits it afterwards.
-  useEffect(() => {
-    if (calc.pk) setD({ protein: perKg(calc.pk) });
-    if (calc.fk) setD({ fat: perKg(calc.fk) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calc.weightKg]);
 
   async function onSaveTargets(values = { ...draft, carbs: carbsLeft == null ? '' : String(carbsLeft) }) {
     setSavingTargets(true); setMsg('');
@@ -223,7 +215,7 @@ export default function NutritionScreen({ navigation, route }) {
                           <Text style={styles.macroLabel}>{l}</Text>
                           <TextInput
                             value={draft[k] ?? ''}
-                            onChangeText={v => { setD({ [k]: v.replace(/[^0-9]/g, '') }); if (k === 'protein') setC({ pk: null }); }}
+                            onChangeText={v => setD({ [k]: v.replace(/[^0-9]/g, '') })}
                             keyboardType="number-pad" placeholder="—" placeholderTextColor={P.muted}
                             style={styles.macroInput}
                           />
@@ -231,18 +223,12 @@ export default function NutritionScreen({ navigation, route }) {
                         </View>
                       ))}
                     </View>
-                    <View style={styles.row}>
-                      {PROTEIN_PER_KG.map(v => (
-                        <Chip key={v} label={`${v} g/kg`} on={calc.pk === v}
-                          onPress={() => { setC({ pk: v }); setD({ protein: perKg(v) }); }} />
-                      ))}
-                    </View>
                     <View style={styles.macroRow}>
                       <View style={styles.macro}>
                         <Text style={styles.macroLabel}>FAT</Text>
                         <TextInput
                           value={draft.fat ?? ''}
-                          onChangeText={v => { setD({ fat: v.replace(/[^0-9]/g, '') }); setC({ fk: null }); }}
+                          onChangeText={v => setD({ fat: v.replace(/[^0-9]/g, '') })}
                           keyboardType="number-pad" placeholder="—" placeholderTextColor={P.muted}
                           style={styles.macroInput}
                         />
@@ -253,12 +239,6 @@ export default function NutritionScreen({ navigation, route }) {
                         <Text style={[styles.macroValue, { color: JADE }]}>{carbsLeft ?? '—'}</Text>
                         <Text style={styles.macroUnit}>g</Text>
                       </View>
-                    </View>
-                    <View style={styles.row}>
-                      {FAT_PER_KG.map(v => (
-                        <Chip key={v} label={`${v} g/kg`} on={calc.fk === v}
-                          onPress={() => { setC({ fk: v }); setD({ fat: perKg(v) }); }} />
-                      ))}
                     </View>
                     <PillButton
                       label="SAVE TARGETS" variant="solid" tone={JADE} size="md"
