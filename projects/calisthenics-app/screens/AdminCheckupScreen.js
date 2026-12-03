@@ -10,6 +10,7 @@ import { sendPush } from '../lib/push';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
+import OnboardingNext from '../components/OnboardingNext';
 import VideoPlayer from '../components/VideoPlayer';
 import CheckupTemplateEditor from '../components/CheckupTemplateEditor';
 import SystemConfirm from '../components/SystemConfirm';
@@ -706,6 +707,7 @@ export default function AdminCheckupScreen({ navigation, route }) {
 
         </ScrollView>
         )}
+        <OnboardingNext navigation={navigation} route={route} />
       </View>
 
       <SystemConfirm

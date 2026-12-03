@@ -25,6 +25,7 @@ const isImaginary = (w) => w?.category === 'imaginary';
 
 import ScreenFrame from '../components/ScreenFrame';
 import PillButton from '../components/PillButton';
+import OnboardingNext from '../components/OnboardingNext';
 import { useTourTarget } from '../lib/tourTargets';
 
 
@@ -1037,6 +1038,7 @@ export default function WorkoutsScreen({ navigation, route }) {
           left over lands HERE, below the card, instead of inflating an empty
           panel that swallowed ~70% of the phone. */}
       <View style={styles.bodySpacer} />
+      <OnboardingNext navigation={navigation} route={route} />
 
       </View>
 

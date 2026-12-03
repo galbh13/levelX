@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextI
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
+import OnboardingNext from '../components/OnboardingNext';
 import { supabase } from '../lib/supabase';
 import { BRANCHES, BRANCH_ORDER, QUESTS, laddersOf, nodePoints, questPoints, pruneDone } from '../lib/skillLibrary';
 import { computePower, RANKS } from '../lib/power';
@@ -384,6 +385,7 @@ export default function SkillOnboardingScreen({ navigation, route }) {
           ))}
         </ScrollView>
 
+        <OnboardingNext navigation={navigation} route={route} />
         {openQuest && <QuestPopup quest={openQuest} done={done} setMany={setMany} onClose={() => setOpenQuest(null)} />}
       </View>
     </ScreenFrame>

@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
+import OnboardingNext from '../components/OnboardingNext';
 import { fetchPlayerStats, savePlayerStats } from '../lib/profile';
 import {
   MACROS, fetchTargets, saveTargets, hasTargets, buildPrompt,
@@ -357,6 +358,7 @@ export default function NutritionScreen({ navigation, route }) {
             </ScrollView>
           )}
         </KeyboardAvoidingView>
+        <OnboardingNext navigation={navigation} route={route} />
       </View>
     </ScreenFrame>
   );

@@ -5,6 +5,7 @@ import { C } from '../constants/colors';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
+import OnboardingNext from '../components/OnboardingNext';
 import { ENV_FIELDS, fetchEnvironment, saveEnvironment } from '../lib/playerEnvironment';
 
 // ─── ENVIRONMENT — the coach's private notes on a player (2026-12-02) ─────────
@@ -92,6 +93,7 @@ export default function PlayerEnvironmentScreen({ navigation, route }) {
           />
           {!!msg && <Text style={styles.msg}>{msg}</Text>}
         </ScrollView>
+        <OnboardingNext navigation={navigation} route={route} />
       </View>
     </ScreenFrame>
   );

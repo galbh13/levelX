@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { openStep } from '../lib/onboardingFlow';
 import {
   View, Text, StyleSheet, Animated, Pressable, ActivityIndicator, ScrollView, Image,
 } from 'react-native';
@@ -70,14 +72,17 @@ export default function PlayerAdminScreen({ navigation, route }) {
     catch (e) { console.error('[PlayerAdminScreen] toggleStep:', e); setSteps(prev); }
   }
 
-  // Where each onboarding step is done.
-  const stepGo = {
-    skills:      () => navigation.navigate('SkillOnboarding', { playerId: player?.id }),
-    environment: () => navigation.navigate('PlayerEnvironment', { player }),
-    nutrition:   () => navigation.navigate('Nutrition', { studentId: player?.id }),
-    checkup:     () => navigation.navigate('PlayerCheckup', { player }),
-    workout:     () => navigation.navigate('WorkoutsList', { studentId: player?.id }),
-  };
+  // Where each onboarding step is done — opened as a FLOW (lib/onboardingFlow):
+  // each step screen gets a "DONE · NEXT" button that walks on to the next one.
+  const stepGo = Object.fromEntries(
+    ONBOARDING_STEPS.map(s => [s.key, () => openStep(navigation, s.key, player)])
+  );
+
+  // Coming back from the flow: re-read the ticks it made.
+  useFocusEffect(useCallback(() => {
+    if (!player?.id) return;
+    fetchEnvironment(player.id).then(row => setSteps(row?.onboarding ?? {})).catch(() => {});
+  }, [player?.id]));
 
   // RESEND WELCOME EMAIL — 'idle' | 'sending' | 'sent' | error message.
   const [resend, setResend] = useState('idle');
