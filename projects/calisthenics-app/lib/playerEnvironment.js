@@ -17,6 +17,7 @@ export const ENV_FIELDS = [
 export const ONBOARDING_STEPS = [
   { key: 'skills',      label: 'SKILLS ONBOARDING' },
   { key: 'environment', label: 'ENVIRONMENT' },
+  { key: 'nutrition',   label: 'NUTRITION' },
   { key: 'checkup',     label: 'CHECK-UP EXERCISES' },
   { key: 'workout',     label: 'WORKOUT' },
 ];

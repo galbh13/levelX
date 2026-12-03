@@ -74,6 +74,7 @@ export default function PlayerAdminScreen({ navigation, route }) {
   const stepGo = {
     skills:      () => navigation.navigate('SkillOnboarding', { playerId: player?.id }),
     environment: () => navigation.navigate('PlayerEnvironment', { player }),
+    nutrition:   () => navigation.navigate('Nutrition', { studentId: player?.id }),
     checkup:     () => navigation.navigate('PlayerCheckup', { player }),
     workout:     () => navigation.navigate('WorkoutsList', { studentId: player?.id }),
   };
