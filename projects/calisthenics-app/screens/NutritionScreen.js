@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
 import PillButton from '../components/PillButton';
-import { fetchPlayerStats } from '../lib/profile';
+import { fetchPlayerStats, savePlayerStats } from '../lib/profile';
 import {
   MACROS, fetchTargets, saveTargets, hasTargets, buildPrompt,
   fetchCheckins, addCheckin, checkinDueIn,
@@ -56,10 +56,18 @@ export default function NutritionScreen({ navigation, route }) {
   const [msg, setMsg] = useState('');
 
   // coach calculator
-  const [calc, setCalc] = useState({ sex: 'm', age: '', heightCm: '', weightKg: '', activity: 1.55, calories: '', pk: 2, fk: 0.8 });
+  const [calc, setCalc] = useState({ sex: 'm', age: '', heightCm: '', weightKg: '', activity: 1.55, pk: null, fk: null });
   const setC = (patch) => setCalc(c => ({ ...c, ...patch }));
   const maintenance = maintenanceCalories(calc);
-  const split = splitMacros({ calories: calc.calories, weightKg: calc.weightKg, proteinPerKg: calc.pk, fatPerKg: calc.fk });
+  // ONE set of targets: calories / protein / fat are the coach's (typed, or
+  // filled from a g/kg chip); CARBS is always what the calories leave over.
+  const carbsLeft = (() => {
+    const c = Number(draft.calories), p = Number(draft.protein || 0), f = Number(draft.fat || 0);
+    if (!draft.calories || !Number.isFinite(c)) return null;
+    return Math.max(0, Math.round((c - p * 4 - f * 9) / 4));
+  })();
+  const setD = (patch) => setDraft(d => ({ ...d, ...patch }));
+  const perKg = (k) => { const w = Number(String(calc.weightKg).replace(',', '.')); return w > 0 ? String(Math.round(w * k)) : ''; };
 
   // check-in form
   const [formOpen, setFormOpen] = useState(false);
@@ -99,10 +107,23 @@ export default function NutritionScreen({ navigation, route }) {
 
   useEffect(() => { load().finally(() => setLoading(false)); }, [load]);
 
-  async function onSaveTargets(values = draft) {
+  // A picked g/kg chip follows the weight if the coach edits it afterwards.
+  useEffect(() => {
+    if (calc.pk) setD({ protein: perKg(calc.pk) });
+    if (calc.fk) setD({ fat: perKg(calc.fk) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calc.weightKg]);
+
+  async function onSaveTargets(values = { ...draft, carbs: carbsLeft == null ? '' : String(carbsLeft) }) {
     setSavingTargets(true); setMsg('');
     try {
       const saved = await saveTargets(playerId, values);
+      // Height / weight typed in the calculator become the player's stats too
+      // (one place for the numbers — the Player Card shows the same ones).
+      if (adminView && (calc.heightCm !== stats.heightCm || calc.weightKg !== stats.weightKg)) {
+        try { setStats(await savePlayerStats(playerId, { heightCm: calc.heightCm, weightKg: calc.weightKg })); }
+        catch (e) { console.warn('[Nutrition] stats:', e.message); }
+      }
       setTargets(saved);
       setDraft(Object.fromEntries(MACROS.map(m => [m.key, saved[m.key] != null ? String(saved[m.key]) : ''])));
       setMsg('Saved.');
@@ -187,69 +208,82 @@ export default function NutritionScreen({ navigation, route }) {
                     <Pressable
                       style={styles.maint}
                       disabled={!maintenance}
-                      onPress={() => setC({ calories: String(maintenance) })}
+                      onPress={() => setD({ calories: String(maintenance) })}
                     >
                       <Text style={styles.macroLabel}>MAINTENANCE</Text>
                       <Text style={styles.maintValue}>{maintenance ? `${maintenance} kcal` : '—'}</Text>
                       {!!maintenance && <Text style={styles.maintHint}>tap to use</Text>}
                     </Pressable>
 
-                    <View style={styles.row}>
-                      <Field label="CALORIES" value={calc.calories} onChange={v => setC({ calories: v })} />
-                    </View>
-                    <Text style={styles.calcLabel}>PROTEIN G / KG</Text>
-                    <View style={styles.row}>
-                      {PROTEIN_PER_KG.map(v => <Chip key={v} label={String(v)} on={calc.pk === v} onPress={() => setC({ pk: v })} />)}
-                    </View>
-                    <Text style={styles.calcLabel}>FAT G / KG</Text>
-                    <View style={styles.row}>
-                      {FAT_PER_KG.map(v => <Chip key={v} label={String(v)} on={calc.fk === v} onPress={() => setC({ fk: v })} />)}
-                    </View>
-
+                    {/* THE TARGETS — calories / protein / fat are yours (type them,
+                        or tap a g/kg chip); carbs fill in from what's left. */}
                     <View style={styles.macroRow}>
-                      {[['PROTEIN', split?.protein], ['CARBS', split?.carbs], ['FAT', split?.fat]].map(([l, v]) => (
-                        <View key={l} style={styles.macro}>
+                      {[['calories', 'CALORIES', 'kcal'], ['protein', 'PROTEIN', 'g']].map(([k, l, u]) => (
+                        <View key={k} style={styles.macro}>
                           <Text style={styles.macroLabel}>{l}</Text>
-                          <Text style={styles.macroValue}>{v ?? '—'}</Text>
-                          <Text style={styles.macroUnit}>g</Text>
+                          <TextInput
+                            value={draft[k] ?? ''}
+                            onChangeText={v => { setD({ [k]: v.replace(/[^0-9]/g, '') }); if (k === 'protein') setC({ pk: null }); }}
+                            keyboardType="number-pad" placeholder="—" placeholderTextColor={P.muted}
+                            style={styles.macroInput}
+                          />
+                          <Text style={styles.macroUnit}>{u}</Text>
                         </View>
                       ))}
                     </View>
+                    <View style={styles.row}>
+                      {PROTEIN_PER_KG.map(v => (
+                        <Chip key={v} label={`${v} g/kg`} on={calc.pk === v}
+                          onPress={() => { setC({ pk: v }); setD({ protein: perKg(v) }); }} />
+                      ))}
+                    </View>
+                    <View style={styles.macroRow}>
+                      <View style={styles.macro}>
+                        <Text style={styles.macroLabel}>FAT</Text>
+                        <TextInput
+                          value={draft.fat ?? ''}
+                          onChangeText={v => { setD({ fat: v.replace(/[^0-9]/g, '') }); setC({ fk: null }); }}
+                          keyboardType="number-pad" placeholder="—" placeholderTextColor={P.muted}
+                          style={styles.macroInput}
+                        />
+                        <Text style={styles.macroUnit}>g</Text>
+                      </View>
+                      <View style={[styles.macro, styles.macroAuto]}>
+                        <Text style={styles.macroLabel}>CARBS</Text>
+                        <Text style={[styles.macroValue, { color: JADE }]}>{carbsLeft ?? '—'}</Text>
+                        <Text style={styles.macroUnit}>g</Text>
+                      </View>
+                    </View>
+                    <View style={styles.row}>
+                      {FAT_PER_KG.map(v => (
+                        <Chip key={v} label={`${v} g/kg`} on={calc.fk === v}
+                          onPress={() => { setC({ fk: v }); setD({ fat: perKg(v) }); }} />
+                      ))}
+                    </View>
                     <PillButton
-                      label="SAVE AS TARGETS" variant="solid" tone={JADE} size="md"
-                      disabled={!split} loading={savingTargets}
-                      onPress={() => onSaveTargets(split)}
+                      label="SAVE TARGETS" variant="solid" tone={JADE} size="md"
+                      disabled={!draft.calories} loading={savingTargets}
+                      onPress={() => onSaveTargets()}
                       style={styles.block}
                     />
                   </View>
                 </>
               )}
 
-              {/* ── DAILY TARGETS ── */}
-              <Text style={styles.tag}>DAILY TARGETS</Text>
-              <View style={styles.macroRow}>
-                {MACROS.map(m => (
-                  <View key={m.key} style={styles.macro}>
-                    <Text style={styles.macroLabel}>{m.label}</Text>
-                    {adminView ? (
-                      <TextInput
-                        value={draft[m.key] ?? ''}
-                        onChangeText={v => setDraft(d => ({ ...d, [m.key]: v.replace(/[^0-9]/g, '') }))}
-                        keyboardType="number-pad"
-                        placeholder="—"
-                        placeholderTextColor={P.muted}
-                        style={styles.macroInput}
-                      />
-                    ) : (
-                      <Text style={styles.macroValue}>{targets?.[m.key] ?? '—'}</Text>
-                    )}
-                    <Text style={styles.macroUnit}>{m.unit}</Text>
+              {/* ── DAILY TARGETS (player) ── */}
+              {!adminView && (
+                <>
+                  <Text style={styles.tag}>DAILY TARGETS</Text>
+                  <View style={styles.macroRow}>
+                    {MACROS.map(m => (
+                      <View key={m.key} style={styles.macro}>
+                        <Text style={styles.macroLabel}>{m.label}</Text>
+                        <Text style={styles.macroValue}>{targets?.[m.key] ?? '—'}</Text>
+                        <Text style={styles.macroUnit}>{m.unit}</Text>
+                      </View>
+                    ))}
                   </View>
-                ))}
-              </View>
-              {adminView && (
-                <PillButton label="SAVE TARGETS" variant="solid" tone={JADE} size="md"
-                  onPress={() => onSaveTargets()} loading={savingTargets} style={styles.block} />
+                </>
               )}
 
               {/* ── THE PROMPT ── */}
@@ -269,9 +303,9 @@ export default function NutritionScreen({ navigation, route }) {
                 <Text style={styles.empty}>Your coach will set your targets soon.</Text>
               )}
 
-              {/* ── BODY ── */}
-              <Text style={styles.tag}>BODY</Text>
-              <View style={styles.macroRow}>
+              {/* ── BODY (player — the coach has height/weight in the calculator) ── */}
+              {!adminView && <Text style={styles.tag}>BODY</Text>}
+              {!adminView && <View style={styles.macroRow}>
                 <View style={styles.macro}>
                   <Text style={styles.macroLabel}>HEIGHT</Text>
                   <Text style={styles.macroValue}>{stats.heightCm || '—'}</Text>
@@ -282,7 +316,7 @@ export default function NutritionScreen({ navigation, route }) {
                   <Text style={styles.macroValue}>{stats.weightKg || '—'}</Text>
                   <Text style={styles.macroUnit}>kg</Text>
                 </View>
-              </View>
+              </View>}
 
               {!adminView && !formOpen && (
                 <PillButton
@@ -387,6 +421,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch', textAlign: 'center', fontFamily: F.roundHeavy, fontSize: 20, color: P.text,
     borderWidth: 1.5, borderColor: P.border, borderRadius: 999, paddingVertical: 8, backgroundColor: P.deep,
   },
+  macroAuto: { borderStyle: 'dashed', borderColor: JADE },
   maint: { alignItems: 'center', paddingVertical: 10, borderRadius: 22, borderWidth: 1, borderColor: JADE_EDGE, backgroundColor: P.deep },
   maintValue: { fontFamily: F.roundHeavy, fontSize: 26, color: JADE },
   maintHint: { fontFamily: F.round, fontSize: 11, color: P.muted },
