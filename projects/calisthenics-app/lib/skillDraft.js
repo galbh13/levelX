@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { QUESTS, isUnlocked, questById, questState, arrangeSlots, pruneDone } from './skillLibrary';
+import { computePower, rankIndexFor, RANKS } from './power';
+import { sendPush } from './push';
 
 // ─── SKILL DRAFT — one test player's state in the throw-away tables ──────────
 // Shared by SkillLibraryScreen (coach), SkillPreviewScreen (the player's SKILLS
@@ -98,6 +100,13 @@ export function useSkillDraft(playerId) {
     const { prev, next } = commit(wanted);
     const newly = QUESTS.filter(x => x.requires.length && !isUnlocked(x, prev) && isUnlocked(x, next));
     if (newly.length) setUnlocked(newly);
+    // RANK UP → push to the player (only upward; onboarding's setMany never fires it —
+    // that's the coach placing them, not a climb).
+    if (prev !== next) {
+      const before = rankIndexFor(computePower(prev).total);
+      const after = rankIndexFor(computePower(next).total);
+      if (after > before) sendPush(playerId, 'rank_up', { rank: RANKS[after].key });
+    }
   }, [playerId]);
 
   // Bulk write for ONBOARDING: add these node ids, drop those, in one go (no

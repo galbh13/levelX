@@ -3,6 +3,7 @@
 // works out the player's LOCAL time from the timezone the phone last reported
 // (re-saved on every app open, so it follows them when they travel), and sends
 // whatever is due in that half-hour slot:
+//   08:00  4-week plan — the first day of a new week (opens the plan)
 //   09:00  check-up day (and the grace day after) — only if not submitted yet
 //   18:00  today's training — only if a scheduled workout is still not done
 //   19:30  daily quests — only if a daily quest / imaginary workout is still open
@@ -14,7 +15,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { sendExpoPush, type PushMessage } from '../_shared/expoPush.ts';
 
-const SLOTS = { checkup: 9 * 60, body: 7 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
+const SLOTS = { checkup: 9 * 60, body: 7 * 60, planWeek: 8 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
 const BODY_DAY = 6; // Saturday 07:00 — weigh-in + photo, first thing in the morning (NUTRITION)
 
 // ── The voice. Each scenario is a POOL; one line is picked at random per send.
@@ -47,6 +48,11 @@ const COPY = {
     ['Weigh-in Saturday ⚖️', 'Before breakfast: step on the scale and snap a photo. 30 seconds.'],
     ['Progress picture day 📸', 'First thing this morning — log your weight + one photo.'],
     ['Good morning ☀️', "Scale first, coffee second. Add your weight and a photo."],
+  ],
+  planWeek: [
+    ['Week {n} starts today 🗺️', 'New week on your 4-week plan. Tap to see what it is about.'],
+    ['Welcome to week {n} 🔥', 'Your coach wrote this week for you. Read it before you train.'],
+    ['Week {n} is unlocked 🔓', 'Fresh goals on your 4-week plan. Take a look.'],
   ],
   steps: [
     ['Get off the couch 🛋️', 'Your steps are not going to walk themselves. Move.'],
@@ -106,6 +112,7 @@ Deno.serve(async (req) => {
   const trainingDue = new Set<string>();
   const bodyDue = new Set<string>();
   const questsDue = new Set<string>();
+  const planDue = new Set<string>();
   const dateOf = new Map<string, string>(); // player → their LOCAL YYYY-MM-DD
   for (const t of tokens) {
     const p = prof.get(t.user_id);
@@ -127,6 +134,7 @@ Deno.serve(async (req) => {
       }
     }
     if (f === 'body' || (!f && l.weekday === BODY_DAY && inSlot(mins, SLOTS.body))) bodyDue.add(t.user_id);
+    if (f === 'plan' || (!f && inSlot(mins, SLOTS.planWeek))) planDue.add(t.user_id);
     if (f === 'training' || (!f && inSlot(mins, SLOTS.training))) trainingDue.add(t.user_id);
     if (f === 'quests' || (!f && inSlot(mins, SLOTS.quests))) questsDue.add(t.user_id);
   }
@@ -212,6 +220,25 @@ Deno.serve(async (req) => {
     }
   }
 
+  // ── 08:00 new week on the 4-week plan ───────────────────────────────────
+  // Week n starts on started_on + 7·(n-1). Week 1 already got 'plan_started'
+  // when the coach pressed START — unless it was START TOMORROW (set on an
+  // earlier day), then it gets a morning ping too.
+  if (planDue.size) {
+    const { data: runs } = await admin.from('plan_runs').select('student_id, started_on, updated_at')
+      .in('student_id', [...planDue]);
+    for (const r of runs ?? []) {
+      const today = dateOf.get(r.student_id);
+      if (!today) continue;
+      const days = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(r.started_on + 'T00:00:00Z')) / 86_400_000);
+      if (days < 0 || days > 21 || days % 7) continue;
+      const n = days / 7 + 1;
+      if (n === 1 && String(r.updated_at ?? '').slice(0, 10) >= today) continue; // started today → already pinged
+      const [t, b] = pick(COPY.planWeek, { n });
+      push(r.student_id, t, b, 'plan');
+    }
+  }
+
   // ── 18:00 training ────────────────────────────────────────────────────────
   if (trainingDue.size) {
     const day = await todaysWorkouts([...trainingDue]);
@@ -252,5 +279,5 @@ Deno.serve(async (req) => {
   }
 
   const result = messages.length ? await sendExpoPush(admin, messages) : { sent: 0, dead: 0 };
-  return Response.json({ ok: true, checkup: checkupDue.size, training: trainingDue.size, quests: questsDue.size, ...result });
+  return Response.json({ ok: true, checkup: checkupDue.size, training: trainingDue.size, quests: questsDue.size, plan: planDue.size, ...result });
 });

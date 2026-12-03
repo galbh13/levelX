@@ -117,9 +117,10 @@ export function listenForTaps(navRef) {
 }
 
 // Coach side: ping a player (e.g. their 4-week plan just started).
-export async function sendPush(userId, kind) {
+// `extra` rides along in the body (rank_up passes { rank }).
+export async function sendPush(userId, kind, extra = {}) {
   try {
-    const { error } = await supabase.functions.invoke('send-push', { body: { user_id: userId, kind } });
+    const { error } = await supabase.functions.invoke('send-push', { body: { ...extra, user_id: userId, kind } });
     if (error) console.warn('[push] send:', error.message);
   } catch (e) {
     console.warn('[push] send:', e?.message ?? e);

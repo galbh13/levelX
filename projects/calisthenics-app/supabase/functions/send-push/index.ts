@@ -34,6 +34,36 @@ const MESSAGES: Record<string, { pool: string[][]; screen: string }> = {
   },
 };
 
+// RANK UP — one pool per rank (E is where everyone starts, so no E). Push can't
+// paint the notification itself per message, so the rank's colour rides in as
+// the emoji (matches RANK_COLORS in components/RankBadge.js) + data.color.
+const RANK_UP: Record<string, { color: string; pool: string[][] }> = {
+  D: { color: '#FFB23E', pool: [
+    ['🟠 RANK UP — D', 'You left E behind. The climb has started.'],
+    ['🟠 You are now D rank', 'First step off the bottom. Keep going.'],
+  ] },
+  C: { color: '#3FE0A5', pool: [
+    ['🟢 RANK UP — C', "You're not a beginner anymore. C rank unlocked."],
+    ['🟢 You are now C rank', 'The foundation is built. Now it gets fun.'],
+  ] },
+  B: { color: '#36B3FF', pool: [
+    ['🔵 RANK UP — B', 'B rank. Most people never get this far.'],
+    ['🔵 You are now B rank', 'Real skills, real strength. Keep climbing.'],
+  ] },
+  A: { color: '#9C7BFF', pool: [
+    ['🟣 RANK UP — A', "A rank. You're in the top tier now."],
+    ['🟣 You are now A rank', 'Elite territory. Only S is above you.'],
+  ] },
+  S: { color: '#FF5FA8', pool: [
+    ['💗 RANK UP — S', 'S rank. This is what years of work look like.'],
+    ['💗 You are now S rank', 'Almost nobody gets here. You did.'],
+  ] },
+  SS: { color: '#CFF4FF', pool: [
+    ['💎 RANK UP — SS', 'SS. The top of the ladder. Legendary.'],
+    ['💎 You are now SS rank', 'Nothing left above you. Own it.'],
+  ] },
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -47,12 +77,20 @@ Deno.serve(async (req) => {
   });
   const { data: { user } } = await asCaller.auth.getUser();
   if (!user) return json({ error: 'Not signed in.' }, 401);
-  const { data: me } = await admin.from('profiles').select('role').eq('id', user.id).single();
-  if (me?.role !== 'admin') return json({ error: 'Admins only.' }, 403);
-
-  let body: { user_id?: string; kind?: string };
+  let body: { user_id?: string; kind?: string; rank?: string };
   try { body = await req.json(); } catch { return json({ error: 'Bad request body.' }, 400); }
-  const msg = MESSAGES[body.kind ?? ''];
+
+  // A player may ping THEMSELVES with a rank-up; everything else is coach-only.
+  const selfRankUp = body.kind === 'rank_up' && body.user_id === user.id;
+  if (!selfRankUp) {
+    const { data: me } = await admin.from('profiles').select('role').eq('id', user.id).single();
+    if (me?.role !== 'admin') return json({ error: 'Admins only.' }, 403);
+  }
+
+  const rank = body.kind === 'rank_up' ? RANK_UP[body.rank ?? ''] : null;
+  const msg = rank
+    ? { pool: rank.pool, screen: 'home', extra: { rank: body.rank, color: rank.color } }
+    : MESSAGES[body.kind ?? ''];
   if (!msg) return json({ error: 'Unknown kind.' }, 400);
   if (!/^[0-9a-f-]{36}$/i.test(body.user_id ?? '')) return json({ error: 'A player id is required.' }, 400);
 
@@ -61,7 +99,7 @@ Deno.serve(async (req) => {
 
   const [title, text] = msg.pool[Math.floor(Math.random() * msg.pool.length)];
   const result = await sendExpoPush(admin, tokens.map((t: { token: string }) => ({
-    to: t.token, title, body: text, data: { screen: msg.screen },
+    to: t.token, title, body: text, data: { screen: msg.screen, ...('extra' in msg ? msg.extra : {}) },
   })));
   return json({ ok: true, ...result });
 });
