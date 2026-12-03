@@ -14,8 +14,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { sendExpoPush, type PushMessage } from '../_shared/expoPush.ts';
 
-const SLOTS = { checkup: 9 * 60, body: 10 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
-const BODY_DAY = 0; // Sunday — weekly weight + photo check-in (NUTRITION)
+const SLOTS = { checkup: 9 * 60, body: 7 * 60, training: 18 * 60, quests: 19 * 60 + 30 };
+const BODY_DAY = 6; // Saturday 07:00 — weigh-in + photo, first thing in the morning (NUTRITION)
 
 // ── The voice. Each scenario is a POOL; one line is picked at random per send.
 // {w} = workout title, {n} = how many are left. Add lines freely.
@@ -44,9 +44,9 @@ const COPY = {
     ['Almost there ⚡', 'Just {n} daily quests between you and a clean day.'],
   ],
   body: [
-    ['Weekly check-in 📸', 'Step on the scale and snap a photo. 30 seconds.'],
-    ['Progress picture day 📸', 'Log your weight + one photo. Future you will thank you.'],
-    ['Check-in time ⚖️', "New week. What's the number? Add your weight and a photo."],
+    ['Weigh-in Saturday ⚖️', 'Before breakfast: step on the scale and snap a photo. 30 seconds.'],
+    ['Progress picture day 📸', 'First thing this morning — log your weight + one photo.'],
+    ['Good morning ☀️', "Scale first, coffee second. Add your weight and a photo."],
   ],
   steps: [
     ['Get off the couch 🛋️', 'Your steps are not going to walk themselves. Move.'],
@@ -195,7 +195,7 @@ Deno.serve(async (req) => {
     return out;
   }
 
-  // ── Sunday 10:00 body check-in (only players with nutrition targets) ──────
+  // ── Saturday 07:00 weigh-in + photo (only players with nutrition targets) ─
   if (bodyDue.size) {
     const uids = [...bodyDue];
     const since = new Date(now.getTime() - 6 * 86_400_000).toISOString();

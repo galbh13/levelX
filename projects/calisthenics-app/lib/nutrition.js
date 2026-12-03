@@ -43,6 +43,47 @@ export async function saveTargets(studentId, values) {
 
 export const hasTargets = (t) => !!t && MACROS.some(m => t[m.key] != null);
 
+// ── Coach calculator (Gal, 2026-12-03) ──────────────────────────────────────
+// Maintenance = Mifflin-St Jeor BMR × activity. Then the coach types the
+// calories; protein + fat come from g per kg, carbs take what's left.
+// Every result is a WHOLE number (no 85.8 — 86).
+export const ACTIVITY = [
+  { k: 1.2,   l: 'LOW' },
+  { k: 1.375, l: 'LIGHT' },
+  { k: 1.55,  l: 'ACTIVE' },
+  { k: 1.725, l: 'HIGH' },
+];
+export const PROTEIN_PER_KG = [1.6, 1.8, 2, 2.2];
+export const FAT_PER_KG = [0.8, 1];
+
+const num = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+
+export function maintenanceCalories({ sex, age, heightCm, weightKg, activity }) {
+  const a = num(age), h = num(heightCm), w = num(weightKg);
+  if (!a || !h || !w) return null;
+  const bmr = 10 * w + 6.25 * h - 5 * a + (sex === 'f' ? -161 : 5);
+  return Math.round(bmr * (activity || 1.2));
+}
+
+export function splitMacros({ calories, weightKg, proteinPerKg = 2, fatPerKg = 0.8 }) {
+  const c = num(calories), w = num(weightKg);
+  if (!c || !w) return null;
+  const protein = Math.round(w * proteinPerKg);
+  const fat = Math.round(w * fatPerKg);
+  const carbs = Math.max(0, Math.round((c - protein * 4 - fat * 9) / 4));
+  return { calories: Math.round(c), protein, carbs, fat };
+}
+
+// Whole years from a YYYY-MM-DD birthday.
+export function ageFrom(birthday, now = new Date()) {
+  if (!birthday) return '';
+  const b = new Date(`${birthday}T00:00:00`);
+  if (Number.isNaN(b.getTime())) return '';
+  let a = now.getFullYear() - b.getFullYear();
+  if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) a -= 1;
+  return a > 0 ? String(a) : '';
+}
+
 // The prompt — Gal's own wording, the player's numbers.
 export function buildPrompt(t) {
   return [
@@ -74,12 +115,17 @@ export async function fetchCheckins(studentId, limit = 30) {
   return (data ?? []).map(r => ({ ...r, photoUrl: r.photo_path ? urls[r.photo_path] ?? null : null }));
 }
 
-// Days until the next check-in is due (≤ 0 = due now). No check-in yet = due.
+// Weigh-in day = SATURDAY (Gal, 2026-12-03 — first thing in the morning; the
+// reminder goes out 07:00 local). Due (0) from Saturday until they check in;
+// otherwise the days left until next Saturday. No check-in yet = due.
+export const CHECKIN_DAY = 6;
 export function checkinDueIn(checkins, now = new Date()) {
   const last = checkins?.[0]?.created_at;
   if (!last) return 0;
-  const days = (now.getTime() - new Date(last).getTime()) / 86400000;
-  return Math.ceil(CHECKIN_EVERY_DAYS - days);
+  const sinceSat = (now.getDay() - CHECKIN_DAY + 7) % 7;          // 0 on Saturday
+  const lastSat = new Date(now); lastSat.setHours(0, 0, 0, 0); lastSat.setDate(lastSat.getDate() - sinceSat);
+  if (new Date(last) < lastSat) return 0;                           // this week's not done
+  return 7 - sinceSat;                                              // done → next Saturday
 }
 
 // Weight (string) + optional picked photo asset. Writes the weight to the

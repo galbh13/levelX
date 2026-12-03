@@ -13,6 +13,7 @@ import { fetchPlayerStats } from '../lib/profile';
 import {
   MACROS, fetchTargets, saveTargets, hasTargets, buildPrompt,
   fetchCheckins, addCheckin, checkinDueIn,
+  ACTIVITY, PROTEIN_PER_KG, FAT_PER_KG, maintenanceCalories, splitMacros, ageFrom,
 } from '../lib/nutrition';
 
 // ─── NUTRITION (Gal, 2026-12-03) ─────────────────────────────────────────────
@@ -54,6 +55,12 @@ export default function NutritionScreen({ navigation, route }) {
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState('');
 
+  // coach calculator
+  const [calc, setCalc] = useState({ sex: 'm', age: '', heightCm: '', weightKg: '', activity: 1.55, calories: '', pk: 2, fk: 0.8 });
+  const setC = (patch) => setCalc(c => ({ ...c, ...patch }));
+  const maintenance = maintenanceCalories(calc);
+  const split = splitMacros({ calories: calc.calories, weightKg: calc.weightKg, proteinPerKg: calc.pk, fatPerKg: calc.fk });
+
   // check-in form
   const [formOpen, setFormOpen] = useState(false);
   const [weight, setWeight] = useState('');
@@ -68,11 +75,22 @@ export default function NutritionScreen({ navigation, route }) {
     }
     setPlayerId(id);
     if (!id) return;
+    let birthday = null;
     if (adminView) {
       const { data: p } = await supabase.from('profiles').select('full_name').eq('id', id).maybeSingle();
       setPlayerName(p?.full_name ?? null);
+      // separate query: a drifted column must not take the name down with it
+      const { data: b } = await supabase.from('profiles').select('birthday').eq('id', id).maybeSingle();
+      birthday = b?.birthday ?? null;
     }
     const [t, s, c] = await Promise.all([fetchTargets(id), fetchPlayerStats(id), fetchCheckins(id)]);
+    // Calculator starts from what we already know about the player.
+    setCalc(prev => ({
+      ...prev,
+      age: prev.age || ageFrom(birthday),
+      heightCm: prev.heightCm || s.heightCm,
+      weightKg: prev.weightKg || s.weightKg,
+    }));
     setTargets(t);
     setDraft(Object.fromEntries(MACROS.map(m => [m.key, t?.[m.key] != null ? String(t[m.key]) : ''])));
     setStats(s);
@@ -81,10 +99,14 @@ export default function NutritionScreen({ navigation, route }) {
 
   useEffect(() => { load().finally(() => setLoading(false)); }, [load]);
 
-  async function onSaveTargets() {
+  async function onSaveTargets(values = draft) {
     setSavingTargets(true); setMsg('');
-    try { setTargets(await saveTargets(playerId, draft)); setMsg('Saved.'); }
-    catch (e) { setMsg(e.message); }
+    try {
+      const saved = await saveTargets(playerId, values);
+      setTargets(saved);
+      setDraft(Object.fromEntries(MACROS.map(m => [m.key, saved[m.key] != null ? String(saved[m.key]) : ''])));
+      setMsg('Saved.');
+    } catch (e) { setMsg(e.message); }
     setSavingTargets(false);
   }
 
@@ -142,6 +164,67 @@ export default function NutritionScreen({ navigation, route }) {
           ) : (
             <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
+              {/* ── CALCULATOR (coach only) ── */}
+              {adminView && (
+                <>
+                  <Text style={styles.tag}>CALCULATOR</Text>
+                  <View style={styles.calc}>
+                    <View style={styles.row}>
+                      {[['m', 'MALE'], ['f', 'FEMALE']].map(([k, l]) => (
+                        <Chip key={k} label={l} on={calc.sex === k} onPress={() => setC({ sex: k })} />
+                      ))}
+                    </View>
+                    <View style={styles.row}>
+                      <Field label="AGE" value={calc.age} onChange={v => setC({ age: v })} />
+                      <Field label="HEIGHT CM" value={calc.heightCm} onChange={v => setC({ heightCm: v })} />
+                      <Field label="WEIGHT KG" value={calc.weightKg} onChange={v => setC({ weightKg: v })} decimal />
+                    </View>
+                    <View style={styles.row}>
+                      {ACTIVITY.map(a => (
+                        <Chip key={a.k} label={a.l} on={calc.activity === a.k} onPress={() => setC({ activity: a.k })} />
+                      ))}
+                    </View>
+                    <Pressable
+                      style={styles.maint}
+                      disabled={!maintenance}
+                      onPress={() => setC({ calories: String(maintenance) })}
+                    >
+                      <Text style={styles.macroLabel}>MAINTENANCE</Text>
+                      <Text style={styles.maintValue}>{maintenance ? `${maintenance} kcal` : '—'}</Text>
+                      {!!maintenance && <Text style={styles.maintHint}>tap to use</Text>}
+                    </Pressable>
+
+                    <View style={styles.row}>
+                      <Field label="CALORIES" value={calc.calories} onChange={v => setC({ calories: v })} />
+                    </View>
+                    <Text style={styles.calcLabel}>PROTEIN G / KG</Text>
+                    <View style={styles.row}>
+                      {PROTEIN_PER_KG.map(v => <Chip key={v} label={String(v)} on={calc.pk === v} onPress={() => setC({ pk: v })} />)}
+                    </View>
+                    <Text style={styles.calcLabel}>FAT G / KG</Text>
+                    <View style={styles.row}>
+                      {FAT_PER_KG.map(v => <Chip key={v} label={String(v)} on={calc.fk === v} onPress={() => setC({ fk: v })} />)}
+                    </View>
+
+                    <View style={styles.macroRow}>
+                      {[['PROTEIN', split?.protein], ['CARBS', split?.carbs], ['FAT', split?.fat]].map(([l, v]) => (
+                        <View key={l} style={styles.macro}>
+                          <Text style={styles.macroLabel}>{l}</Text>
+                          <Text style={styles.macroValue}>{v ?? '—'}</Text>
+                          <Text style={styles.macroUnit}>g</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <PillButton
+                      label="SAVE AS TARGETS" variant="solid" tone={JADE} size="md"
+                      disabled={!split} loading={savingTargets}
+                      onPress={() => onSaveTargets(split)}
+                      style={styles.block}
+                    />
+                  </View>
+                </>
+              )}
+
               {/* ── DAILY TARGETS ── */}
               <Text style={styles.tag}>DAILY TARGETS</Text>
               <View style={styles.macroRow}>
@@ -166,7 +249,7 @@ export default function NutritionScreen({ navigation, route }) {
               </View>
               {adminView && (
                 <PillButton label="SAVE TARGETS" variant="solid" tone={JADE} size="md"
-                  onPress={onSaveTargets} loading={savingTargets} style={styles.block} />
+                  onPress={() => onSaveTargets()} loading={savingTargets} style={styles.block} />
               )}
 
               {/* ── THE PROMPT ── */}
@@ -265,7 +348,49 @@ export default function NutritionScreen({ navigation, route }) {
   );
 }
 
+function Chip({ label, on, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
+      <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Field({ label, value, onChange, decimal }) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.macroLabel}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={v => onChange(v.replace(decimal ? /[^0-9.,]/g : /[^0-9]/g, ''))}
+        keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
+        placeholder="—"
+        placeholderTextColor={P.muted}
+        style={styles.fieldInput}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  calc: { gap: 12, backgroundColor: P.panel, borderWidth: 1, borderColor: JADE_EDGE, borderRadius: 26, padding: 16 },
+  calcLabel: { fontFamily: F.round, fontSize: 10, letterSpacing: 1.2, color: P.soft, textAlign: 'center', marginBottom: -4 },
+  chip: {
+    flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 10, borderRadius: 999,
+    borderWidth: 1.5, borderColor: P.border, backgroundColor: P.deep,
+  },
+  chipOn: { borderColor: JADE, backgroundColor: 'rgba(59,232,160,0.14)' },
+  chipText: { fontFamily: F.round, fontSize: 12, letterSpacing: 1, color: P.soft },
+  chipTextOn: { color: JADE },
+  field: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
+  fieldInput: {
+    alignSelf: 'stretch', textAlign: 'center', fontFamily: F.roundHeavy, fontSize: 20, color: P.text,
+    borderWidth: 1.5, borderColor: P.border, borderRadius: 999, paddingVertical: 8, backgroundColor: P.deep,
+  },
+  maint: { alignItems: 'center', paddingVertical: 10, borderRadius: 22, borderWidth: 1, borderColor: JADE_EDGE, backgroundColor: P.deep },
+  maintValue: { fontFamily: F.roundHeavy, fontSize: 26, color: JADE },
+  maintHint: { fontFamily: F.round, fontSize: 11, color: P.muted },
+
   card: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 20, paddingBottom: 60, gap: 14 },

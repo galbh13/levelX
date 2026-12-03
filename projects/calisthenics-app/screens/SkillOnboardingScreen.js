@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextI
 import { F } from '../constants/fonts';
 import ScreenFrame from '../components/ScreenFrame';
 import ScreenHeader from '../components/ScreenHeader';
+import PillButton from '../components/PillButton';
 import { supabase } from '../lib/supabase';
 import { BRANCHES, BRANCH_ORDER, QUESTS, laddersOf, nodePoints, questPoints, pruneDone } from '../lib/skillLibrary';
 import { computePower, RANKS } from '../lib/power';
@@ -343,7 +344,16 @@ export default function SkillOnboardingScreen({ navigation, route }) {
   return (
     <ScreenFrame fill>
       <View style={{ flex: 1 }}>
-        <ScreenHeader title={player?.name ?? 'PLAYER'} onBack={back} />
+        <ScreenHeader
+          title={player?.name ?? 'PLAYER'}
+          onBack={back}
+          right={
+            // Nutrition is part of onboarding: set this player's targets
+            // (calculator included) without leaving the flow.
+            <PillButton label="NUTRITION" tone="#3BE8A0" size="sm"
+              onPress={() => navigation.navigate('Nutrition', { studentId: playerId })} />
+          }
+        />
 
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} stickyHeaderIndices={[1]}>
           {/* HERO — the rank orb */}
